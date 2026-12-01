@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sổ Giao Hàng Điện Tử 1.0</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Be Vietnam Pro', sans-serif; -webkit-tap-highlight-color: transparent; }
+  #map { height: calc(100vh - 135px); min-height: 420px; z-index: 1; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .inp { width: 100%; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem; font-size: 13px; outline: none; }
+  .inp:focus { border-color: #2563eb; background: #fff; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600; font-size: 13px; border-radius: 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; transition: 0.15s; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-emerald { background: #059669; color: #fff; }
+  .btn-amber { background: #d97706; color: #fff; }
+  .btn-soft { background: #f1f5f9; color: #334155; }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+
+<!-- MÀN HÌNH ĐĂNG NHẬP -->
+<div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-blue-700 to-indigo-800">
+  <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl space-y-4">
+    <div class="text-center space-y-1">
+      <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
+      <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
+      <p class="text-xs text-slate-500">Phiên bản 1.0 • Đồng bộ đa thiết bị</p>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Tên đăng nhập</label>
+        <input id="login-user" class="inp" placeholder="admin / hung / mai" value="hung">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu</label>
+        <input id="login-pass" type="password" class="inp" value="123">
+      </div>
+      <button type="button" onclick="handleLogin()" class="btn btn-primary w-full py-3 shadow-md">Đăng nhập hệ thống</button>
+    </div>
+    <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
+      <p class="font-bold text-slate-700">Tài khoản thử nhanh (Mật khẩu: 123):</p>
+      <p>• <b>admin</b>: Quản trị viên (Toàn quyền + Xuất Excel)</p>
+      <p>• <b>hung</b>: Lái xe (Bản đồ + Lập/Sửa đơn + Thu nợ cũ)</p>
+      <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến + Đối soát tồn)</p>
+    </div>
+  </div>
+</div>
+
+<!-- ỨNG DỤNG CHÍNH -->
+<div id="main-app" class="hidden min-h-screen max-w-4xl mx-auto bg-slate-50 flex flex-col relative shadow-xl">
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-0 z-30 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-truck-fast text-xs"></i></div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span class="font-bold text-sm text-slate-900 truncate">Sổ Giao Hàng 1.0</span>
+          <span id="role-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Lái xe</span>
+        </div>
+        <p id="active-trip-banner" class="text-[11px] text-slate-500 truncate">Chưa có chuyến đang chạy</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="openAiZaloPreview()" title="Cổng chờ AI đọc đơn Zalo" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold"><i class="fa-solid fa-robot mr-1"></i>AI Zalo</button>
+      <button type="button" onclick="logout()" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center" title="Đăng xuất"><i class="fa-solid fa-right-from-bracket text-xs"></i></button>
+    </div>
+  </header>
+
+  <!-- NỘI DUNG CÁC TAB -->
+  <main class="flex-1 pb-20">
+    <!-- TAB 1: BẢN ĐỒ TRUNG TÂM -->
+    <section id="tab-map" class="relative">
+      <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 flex items-center gap-2">
+        <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm tên cửa hàng, SĐT, địa chỉ...">
+        <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách mới</button>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <!-- TAB 2: CHUYẾN GIAO & KHO XE -->
+    <section id="tab-trips" class="hidden p-4 space-y-4"></section>
+
+    <!-- TAB 3: ĐƠN HÀNG & CÔNG NỢ -->
+    <section id="tab-orders" class="hidden p-4 space-y-4"></section>
+
+    <!-- TAB 4: ĐỐI SOÁT & QUẢN TRỊ -->
+    <section id="tab-admin" class="hidden p-4 space-y-4"></section>
+  </main>
+
+  <!-- THANH ĐIỀU HƯỚNG DƯỚI -->
+  <nav class="fixed bottom-0 inset-x-0 max-w-4xl mx-auto bg-white border-t border-slate-200 grid grid-cols-4 z-30">
+    <button type="button" onclick="switchTab('map')" id="nav-map" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-bold text-blue-600"><i class="fa-solid fa-map-location-dot text-base"></i>Bản đồ</button>
+    <button type="button" onclick="switchTab('trips')" id="nav-trips" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-route text-base"></i>Chuyến & Xe</button>
+    <button type="button" onclick="switchTab('orders')" id="nav-orders" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-receipt text-base"></i>Đơn hàng</button>
+    <button type="button" onclick="switchTab('admin')" id="nav-admin" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-scale-balanced text-base"></i>Đối soát & QT</button>
+  </nav>
+</div>
+
+<!-- MODAL ĐA NĂNG -->
+<div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end md:items-center justify-center p-0 md:p-4">
+  <div id="modal-box" class="bg-white w-full md:max-w-xl rounded-t-3xl md:rounded-3xl max-h-[92vh] overflow-y-auto p-4 space-y-3"></div>
+</div>
+
+<script type="module">
+import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit } from './services/database.js';
+import { normalizeAiZaloOrder } from './services/firebase.js';
+
+let store = loadStore();
+let currentUser = null;
+let map = null;
+let markersLayer = null;
+
+const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+window.handleLogin = () => {
+  const u = document.getElementById('login-user').value.trim();
+  const p = document.getElementById('login-pass').value.trim();
+  const found = store.users.find(x => x.username === u && x.password === p && x.active);
+  if (!found) return alert('Sai tên đăng nhập hoặc mật khẩu!');
+  currentUser = found;
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('main-app').classList.remove('hidden');
+  const roleNames = { admin: 'Quản trị viên', driver: 'Lái xe', warehouse: 'Thủ kho' };
+  document.getElementById('role-badge').textContent = `${roleNames[found.role]}: ${found.fullName}`;
+  initMap();
+  refreshAll();
+};
+
+window.logout = () => {
+  currentUser = null;
+  document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+};
+
+window.switchTab = (tab) => {
+  ['map', 'trips', 'orders', 'admin'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+    const nav = document.getElementById('nav-' + t);
+    nav.className = t === tab
+      ? 'py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-bold text-blue-600'
+      : 'py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500';
+  });
+  if (tab === 'map' && map) setTimeout(() => map.invalidateSize(), 150);
+  refreshAll();
+};
+
+function getActiveTrip() {
+  if (!currentUser) return null;
+  if (currentUser.role === 'driver') {
+    return store.trips.find(t => t.driverId === currentUser.userId && ['loading', 'active'].includes(t.status)) || null;
+  }
+  return store.trips.find(t => ['loading', 'active', 'pending_reconciliation'].includes(t.status)) || null;
+}
+
+function refreshAll() {
+  store = loadStore();
+  const active = getActiveTrip();
+  document.getElementById('active-trip-banner').textContent = active
+    ? `Chuyến: ${active.tripCode} (${active.status === 'active' ? 'Đang giao' : active.status === 'loading' ? 'Đang nhận hàng' : 'Chờ đối soát'})`
+    : 'Chưa có chuyến đang hoạt động';
+  renderMapMarkers();
+  renderTripsTab();
+  renderOrdersTab();
+  renderAdminTab();
+}
+
+// ==========================================
+// 1. BẢN ĐỒ LEAFLET & KHÁCH HÀNG DÙNG CHUNG
+// ==========================================
+function initMap() {
+  if (map) return;
+  map = L.map('map').setView([22.1580, 105.5925], 15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+window.renderMapMarkers = () => {
+  if (!markersLayer) return;
+  markersLayer.clearLayers();
+  const kw = (document.getElementById('map-search')?.value || '').toLowerCase().trim();
+  const list = store.customers.filter(c => c.active && (!kw || `${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(kw)));
+  list.forEach(c => {
+    const marker = L.marker([c.latitude, c.longitude]).addTo(markersLayer);
+    const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
+    const totalDebt = custOrders.reduce((s, o) => s + (o.debtAmount || 0), 0);
+    marker.bindPopup(`
+      <div style="min-width:210px;font-family:'Be Vietnam Pro',sans-serif">
+        <p style="font-weight:700;font-size:13px;margin:0 0 2px">${c.name}</p>
+        <p style="font-size:11px;color:#475569;margin:0 0 4px">${c.phone || 'Chưa có SĐT'} • ${c.address || ''}</p>
+        <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:600;margin:0 0 8px">Công nợ hiện tại: ${fmtVND(totalDebt)}</p>
+        <div style="display:flex;gap:6px">
+          <button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:600;cursor:pointer">+ Lập đơn</button>
+          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:600;cursor:pointer">Lịch sử</button>
+        </div>
+      </div>
+    `);
+  });
+};
+
+window.openNewCustomerModal = () => {
+  const center = map ? map.getCenter() : { lat: 22.1580, lng: 105.5925 };
+  showModal(`
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm text-slate-900">Thêm khách hàng mới trên tuyến</h3>
+      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2.5 text-xs">
+      <input id="nc-name" class="inp" placeholder="Tên cửa hàng / Tên nhận diện (*)">
+      <input id="nc-phone" class="inp" placeholder="Số điện thoại">
+      <input id="nc-addr" class="inp" placeholder="Địa chỉ / Thôn xóm">
+      <div class="grid grid-cols-2 gap-2">
+        <input id="nc-lat" class="inp" value="${center.lat.toFixed(6)}" placeholder="Vĩ độ">
+        <input id="nc-lng" class="inp" value="${center.lng.toFixed(6)}" placeholder="Kinh độ">
+      </div>
+      <button type="button" onclick="getGPSForCustomer()" class="btn btn-soft w-full"><i class="fa-solid fa-crosshairs text-blue-600"></i>Lấy tọa độ GPS hiện tại của điện thoại</button>
+      <input id="nc-note" class="inp" placeholder="Ghi chú giao hàng">
+      <button type="button" onclick="saveNewCustomer()" class="btn btn-primary w-full py-2.5">Lưu khách hàng & Lập đơn ngay</button>
+    </div>
+  `);
+};
+
+window.getGPSForCustomer = () => {
+  if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS');
+  navigator.geolocation.getCurrentPosition(pos => {
+    document.getElementById('nc-lat').value = pos.coords.latitude.toFixed(6);
+    document.getElementById('nc-lng').value = pos.coords.longitude.toFixed(6);
+  }, () => alert('Không lấy được GPS, vui lòng bật vị trí trên điện thoại'));
+};
+
+window.saveNewCustomer = () => {
+  const name = document.getElementById('nc-name').value.trim();
+  if (!name) return alert('Vui lòng nhập tên cửa hàng');
+  const cust = {
+    customerId: uid('c'),
+    name,
+    phone: document.getElementById('nc-phone').value.trim(),
+    address: document.getElementById('nc-addr').value.trim(),
+    latitude: parseFloat(document.getElementById('nc-lat').value) || 22.158,
+    longitude: parseFloat(document.getElementById('nc-lng').value) || 105.592,
+    note: document.getElementById('nc-note').value.trim(),
+    createdBy: currentUser.userId,
+    createdAt: new Date().toISOString(),
+    active: true
+  };
+  store.customers.push(cust);
+  appendAudit(store, currentUser.userId, 'CREATE_CUSTOMER', 'CUSTOMERS', cust.customerId, null, cust);
+  saveStore(store);
+  closeModal();
+  refreshAll();
+  if (map) map.setView([cust.latitude, cust.longitude], 16);
+  openOrderForm(cust.customerId);
+};
+
+window.openCustomerDetail = (customerId) => {
+  const c = store.customers.find(x => x.customerId === customerId);
+  const orders = store.orders.filter(o => o.customerId === customerId);
+  const totalDebt = orders.reduce((s, o) => s + (o.debtAmount || 0), 0);
+  showModal(`
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="font-bold text-sm text-slate-900">${c.name}</h3>
+        <p class="text-[11px] text-slate-500">${c.phone || ''} • ${c.address || ''}</p>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-center justify-between text-xs">
+      <span class="font-semibold text-amber-900">Tổng công nợ khách hàng:</span>
+      <span class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</span>
+    </div>
+    <div class="space-y-2 max-h-72 overflow-y-auto">
+      ${orders.length ? orders.map(o => `
+        <div class="card p-2.5 text-xs space-y-1">
+          <div class="flex justify-between font-bold">
+            <span>Đơn ${o.orderId.slice(-5).toUpperCase()} (${o.createdAt.slice(0, 10)})</span>
+            <span class="text-blue-700">Giao: ${fmtVND(o.deliveredTotal)}</span>
+          </div>
+          <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: giao ${i.quantityDelivered}/${i.quantityOrdered}`).join(', ')}</p>
+          <p class="text-[11px] text-slate-500">Tiền mặt: ${fmtVND(o.cashPaid)} • CK: ${fmtVND(o.transferPaid)} • Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b> ${o.oldDebtCollected ? `• Thu nợ cũ: <b class="text-emerald-600">${fmtVND(o.oldDebtCollected)}</b>` : ''}</p>
+        </div>
+      `).join('') : '<p class="text-xs text-slate-400 text-center py-4">Chưa có lịch sử giao dịch</p>'}
+    </div>
+    <button onclick="openOrderForm('${c.customerId}')" class="btn btn-primary w-full">+ Lập đơn mới cho khách này</button>
+  `);
+};
+
+// ==========================================
+// 2. QUẢN LÝ CHUYẾN GIAO & TỒN TRÊN XE
+// ==========================================
+function renderTripsTab() {
+  const el = document.getElementById('tab-trips');
+  const active = getActiveTrip();
+  const drivers = store.users.filter(u => u.role === 'driver');
+  const vehicles = store.vehicles.filter(v => v.active);
+
+  let html = `
+    <div class="card p-3.5 space-y-2.5">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Tạo chuyến giao mới</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Lái xe phụ trách</label>
+          <select id="tr-driver" class="inp">
+            ${drivers.map(d => `<option value="${d.userId}" ${d.userId === currentUser?.userId ? 'selected' : ''}>${d.fullName}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Phương tiện</label>
+          <select id="tr-vehicle" class="inp">
+            ${vehicles.map(v => `<option value="${v.vehicleId}">${v.plateNumber} - ${v.vehicleName}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <button type="button" onclick="createTrip()" class="btn btn-primary w-full"><i class="fa-solid fa-plus"></i>Khởi tạo chuyến (Tự sinh mã CG)</button>
+    </div>
+  `;
+
+  if (active) {
+    const stock = calcVehicleStock(store, active.tripId);
+    const drv = store.users.find(u => u.userId === active.driverId);
+    const veh = store.vehicles.find(v => v.vehicleId === active.vehicleId);
+    html += `
+      <div class="card p-3.5 border-blue-300 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">${active.tripCode}</span>
+            <h4 class="font-bold text-sm text-slate-900 mt-1">${drv?.fullName} • ${veh?.plateNumber}</h4>
+          </div>
+          <span class="text-xs font-bold text-amber-700">${active.status === 'loading' ? '1. Xuất kho đầu chuyến' : active.status === 'active' ? '2. Đang giao hàng' : '3. Chờ đối soát'}</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe (Tự động cập nhật):</p>
+            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">+ Xuất kho / Bổ sung</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-[11px] border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-1.5 text-left">Mặt hàng</th>
+                  <th class="p-1.5 text-center">Xuất+BS</th>
+                  <th class="p-1.5 text-center">Đã giao</th>
+                  <th class="p-1.5 text-center font-bold text-blue-700">Còn trên xe</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${stock.map(s => `
+                  <tr class="border-t border-slate-100">
+                    <td class="p-1.5 font-medium">${s.name}</td>
+                    <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
+                    <td class="p-1.5 text-center text-emerald-700 font-semibold">${s.delivered}</td>
+                    <td class="p-1.5 text-center font-bold ${s.expectedOnTruck < 0 ? 'text-rose-600' : 'text-blue-700'}">${s.expectedOnTruck}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          ${active.status === 'loading' ? `<button onclick="startTrip('${active.tripId}')" class="btn btn-emerald col-span-2"><i class="fa-solid fa-play"></i>Xác nhận nhận đủ hàng & Bắt đầu giao</button>` : ''}
+          ${active.status === 'active' ? `
+            <button onclick="switchTab('map')" class="btn btn-primary"><i class="fa-solid fa-map"></i>Mở bản đồ giao hàng</button>
+            <button onclick="requestReconcile('${active.tripId}')" class="btn btn-amber"><i class="fa-solid fa-flag-checkered"></i>Kết thúc & Đối soát</button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  el.innerHTML = html;
+}
+
+window.createTrip = () => {
+  const driverId = document.getElementById('tr-driver').value;
+  const vehicleId = document.getElementById('tr-vehicle').value;
+  const dateStr = todayISO();
+  const trip = {
+    tripId: uid('tr'),
+    tripCode: generateTripCode(store.trips, dateStr),
+    driverId,
+    vehicleId,
+    tripDate: dateStr,
+    startAt: new Date().toISOString(),
+    status: 'loading'
+  };
+  store.trips.unshift(trip);
+  appendAudit(store, currentUser.userId, 'CREATE_TRIP', 'TRIPS', trip.tripId, null, trip);
+  saveStore(store);
+  refreshAll();
+  openLoadWarehouseModal(trip.tripId);
+};
+
+window.openLoadWarehouseModal = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  const typeLabel = trip.status === 'loading' ? 'Xuất kho đầu chuyến (load)' : 'Bổ sung hàng giữa chuyến (restock)';
+  showModal(`
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm text-slate-900">${typeLabel} • ${trip.tripCode}</h3>
+      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2 text-xs">
+      ${store.products.filter(p => p.active).map(p => `
+        <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
+          <div>
+            <p class="font-bold text-slate-800">${p.name}</p>
+            <p class="text-[11px] text-slate-500">ĐVT: ${p.unit}</p>
+          </div>
+          <input type="number" min="0" value="0" id="ld-${p.productId}" class="inp !w-24 text-center font-bold">
+        </div>
+      `).join('')}
+      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-primary w-full py-2.5">Xác nhận ghi vào sổ kho xe</button>
+    </div>
+  `);
+};
+
+window.saveWarehouseLoad = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  const movType = trip.status === 'loading' ? 'load' : 'restock';
+  store.products.filter(p => p.active).forEach(p => {
+    const qty = Number(document.getElementById('ld-' + p.productId)?.value || 0);
+    if (qty > 0) {
+      store.inventoryMovements.push({
+        movementId: uid('mov'),
+        tripId,
+        productId: p.productId,
+        type: movType,
+        quantity: qty,
+        createdBy: currentUser.userId,
+        createdAt: new Date().toISOString()
+      });
+    }
+  });
+  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD', 'TRIPS', tripId, null, { movType });
+  saveStore(store);
+  closeModal();
+  refreshAll();
+};
+
+window.startTrip = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  trip.status = 'active';
+  saveStore(store);
+  refreshAll();
+};
+
+window.requestReconcile = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  trip.status = 'pending_reconciliation';
+  trip.endAt = new Date().toISOString();
+  saveStore(store);
+  switchTab('admin');
+};
+
+// ==========================================
+// 3. LẬP ĐƠN / SỬA ĐƠN THOẢI MÁI & THU NỢ CŨ
+// ==========================================
+window.openOrderForm = (customerId, editOrderId = null) => {
+  const active = getActiveTrip();
+  if (!active) return alert('Bạn cần tạo chuyến và nhận hàng xuất kho trước khi lập đơn!');
+  const cust = store.customers.find(c => c.customerId === customerId);
+  const existing = editOrderId ? store.orders.find(o => o.orderId === editOrderId) : null;
+
+  showModal(`
+    <div class="flex items-center justify-between">
+      <div>
+        <span class="text-[10px] font-bold text-blue-600 uppercase">${existing ? 'Chỉnh sửa đơn đã giao' : 'Lập đơn & Xác nhận giao'}</span>
+        <h3 class="font-bold text-sm text-slate-900">${cust.name}</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2.5 text-xs">
+      <div class="space-y-2 max-h-60 overflow-y-auto">
+        ${store.products.filter(p => p.active).map(p => {
+          const oldItem = existing?.items?.find(i => i.productId === p.productId);
+          const qOrd = oldItem ? oldItem.quantityOrdered : 0;
+          const qDel = oldItem ? oldItem.quantityDelivered : 0;
+          const price = oldItem ? oldItem.unitPrice : p.basePrice;
+          return `
+            <div class="card p-2.5 space-y-1.5">
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-slate-800">${p.name} (${p.unit})</span>
+                <span class="text-blue-700 font-semibold">${fmtVND(price)}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500">SL Đặt</label>
+                  <input type="number" min="0" value="${qOrd}" oninput="recalcOrderModal()" id="ord-q-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${p.unit}" class="inp !py-1 text-center font-bold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-emerald-700 font-semibold">SL Thực giao</label>
+                  <input type="number" min="0" value="${qDel}" oninput="recalcOrderModal()" id="del-q-${p.productId}" class="inp !py-1 text-center font-bold border-emerald-300 bg-emerald-50/40">
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="bg-slate-100 rounded-xl p-2.5 space-y-1.5">
+        <div class="flex justify-between font-bold text-slate-800">
+          <span>Tiền hàng thực giao (Đơn này):</span>
+          <span id="ord-total-display" class="text-blue-700 text-sm">0 đ</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600">Khách trả tiền mặt (đơn này)</label>
+            <input type="number" min="0" value="${existing ? existing.cashPaid : 0}" oninput="recalcOrderModal()" id="pay-cash" class="inp !py-1 font-bold">
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600">Khách chuyển khoản (đơn này)</label>
+            <input type="number" min="0" value="${existing ? existing.transferPaid : 0}" oninput="recalcOrderModal()" id="pay-bank" class="inp !py-1 font-bold">
+          </div>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-600">Công nợ phát sinh đơn này:</span>
+          <span id="ord-debt-display" class="font-bold text-rose-600">0 đ</span>
+        </div>
+      </div>
+
+      <!-- MỤC THU NỢ CŨ TÁCH BIỆT (Nghiệp vụ 7) -->
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+        <p class="text-[11px] font-bold text-emerald-900"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Thu tiền nợ cũ của khách (nếu có)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[10px] text-emerald-800">Thu nợ cũ (Tiền mặt)</label>
+            <input type="number" min="0" value="${existing ? (existing.oldDebtCash || 0) : 0}" id="old-debt-cash" class="inp !py-1 font-bold bg-white">
+          </div>
+          <div>
+            <label class="text-[10px] text-emerald-800">Thu nợ cũ (Chuyển khoản)</label>
+            <input type="number" min="0" value="${existing ? (existing.oldDebtBank || 0) : 0}" id="old-debt-bank" class="inp !py-1 font-bold bg-white">
+          </div>
+        </div>
+      </div>
+
+      <input id="ord-note" class="inp" value="${existing ? existing.note : ''}" placeholder="Ghi chú đơn hàng...">
+      <button type="button" onclick="saveOrder('${cust.customerId}', '${editOrderId || ''}')" class="btn btn-primary w-full py-2.5">Lưu giao dịch & Tự cập nhật tồn kho</button>
+    </div>
+  `);
+  recalcOrderModal();
+};
+
+window.recalcOrderModal = () => {
+  let delTotal = 0;
+  store.products.filter(p => p.active).forEach(p => {
+    const qDel = Number(document.getElementById('del-q-' + p.productId)?.value || 0);
+    const price = Number(document.getElementById('ord-q-' + p.productId)?.dataset.price || 0);
+    delTotal += qDel * price;
+  });
+  const cash = Number(document.getElementById('pay-cash')?.value || 0);
+  const bank = Number(document.getElementById('pay-bank')?.value || 0);
+  const debt = Math.max(0, delTotal - cash - bank);
+  document.getElementById('ord-total-display').textContent = fmtVND(delTotal);
+  document.getElementById('ord-debt-display').textContent = fmtVND(debt);
+};
+
+window.saveOrder = (customerId, editOrderId) => {
+  const active = getActiveTrip();
+  const items = [];
+  let orderedTotal = 0, deliveredTotal = 0;
+
+  store.products.filter(p => p.active).forEach(p => {
+    const qOrdEl = document.getElementById('ord-q-' + p.productId);
+    const qOrd = Number(qOrdEl?.value || 0);
+    const qDel = Number(document.getElementById('del-q-' + p.productId)?.value || 0);
+    const price = Number(qOrdEl?.dataset.price || p.basePrice);
+    if (qOrd > 0 || qDel > 0) {
+      orderedTotal += qOrd * price;
+      deliveredTotal += qDel * price;
+      items.push({
+        productId: p.productId,
+        productNameSnapshot: qOrdEl.dataset.name,
+        unitSnapshot: qOrdEl.dataset.unit,
+        quantityOrdered: qOrd,
+        quantityDelivered: qDel,
+        unitPrice: price,
+        lineDeliveredTotal: qDel * price
+      });
+    }
+  });
+
+  if (!items.length) return alert('Vui lòng nhập ít nhất 1 mặt hàng');
+  const cashPaid = Number(document.getElementById('pay-cash').value || 0);
+  const transferPaid = Number(document.getElementById('pay-bank').value || 0);
+  const debtAmount = Math.max(0, deliveredTotal - cashPaid - transferPaid);
+  const oldDebtCash = Number(document.getElementById('old-debt-cash').value || 0);
+  const oldDebtBank = Number(document.getElementById('old-debt-bank').value || 0);
+  const note = document.getElementById('ord-note').value.trim();
+
+  if (editOrderId) {
+    const idx = store.orders.findIndex(o => o.orderId === editOrderId);
+    const oldCopy = structuredClone(store.orders[idx]);
+    store.orders[idx] = {
+      ...store.orders[idx],
+      items, orderedTotal, deliveredTotal, cashPaid, transferPaid, debtAmount,
+      oldDebtCash, oldDebtBank, oldDebtCollected: oldDebtCash + oldDebtBank, note,
+      updatedAt: new Date().toISOString()
+    };
+    appendAudit(store, currentUser.userId, 'EDIT_ORDER', 'ORDERS', editOrderId, oldCopy, store.orders[idx]);
+  } else {
+    const order = {
+      orderId: uid('ord'),
+      tripId: active.tripId,
+      customerId,
+      driverId: currentUser.userId,
+      createdAt: new Date().toISOString(),
+      status: items.some(i => i.quantityDelivered < i.quantityOrdered) ? 'partially_delivered' : 'delivered',
+      items, orderedTotal, deliveredTotal, cashPaid, transferPaid, debtAmount,
+      oldDebtCash, oldDebtBank, oldDebtCollected: oldDebtCash + oldDebtBank, note
+    };
+    store.orders.unshift(order);
+    appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', order.orderId, null, order);
+  }
+
+  saveStore(store);
+  closeModal();
+  refreshAll();
+};
+
+function renderOrdersTab() {
+  const el = document.getElementById('tab-orders');
+  el.innerHTML = `
+    <div class="flex items-center justify-between">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Danh sách đơn hàng (${store.orders.length})</h3>
+      <span class="text-[11px] text-slate-500">Chạm "Sửa đơn" để điều chỉnh số lượng/tiền</span>
+    </div>
+    <div class="space-y-2.5">
+      ${store.orders.length ? store.orders.map(o => {
+        const cust = store.customers.find(c => c.customerId === o.customerId);
+        return `
+          <div class="card p-3 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-900">${cust?.name || 'Khách lẻ'}</span>
+              <button onclick="openOrderForm('${o.customerId}', '${o.orderId}')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold text-[11px]"><i class="fa-solid fa-pen mr-1"></i>Sửa đơn</button>
+            </div>
+            <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b>/${i.quantityOrdered} ${i.unitSnapshot}`).join(' • ')}</p>
+            <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] pt-1 border-t border-slate-100">
+              <span>Tiền hàng: <b class="text-blue-700">${fmtVND(o.deliveredTotal)}</b></span>
+              <span>TM: <b>${fmtVND(o.cashPaid)}</b></span>
+              <span>CK: <b>${fmtVND(o.transferPaid)}</b></span>
+              <span>Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b></span>
+              ${o.oldDebtCollected ? `<span class="text-emerald-700 font-bold">+ Thu nợ cũ: ${fmtVND(o.oldDebtCollected)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') : '<div class="card p-6 text-center text-xs text-slate-400">Chưa có đơn hàng nào được lập</div>'}
+    </div>
+  `;
+}
+
+// ==========================================
+// 4. ĐỐI SOÁT CUỐI CHUYẾN & XUẤT EXCEL
+// ==========================================
+function renderAdminTab() {
+  const el = document.getElementById('tab-admin');
+  const trip = store.trips[0];
+  let recHtml = '';
+  if (trip) {
+    const stock = calcVehicleStock(store, trip.tripId);
+    const tripOrders = store.orders.filter(o => o.tripId === trip.tripId && o.status !== 'cancelled');
+    const totalSales = tripOrders.reduce((s, o) => s + o.deliveredTotal, 0);
+    const totalCash = tripOrders.reduce((s, o) => s + o.cashPaid + (o.oldDebtCash || 0), 0);
+    const totalBank = tripOrders.reduce((s, o) => s + o.transferPaid + (o.oldDebtBank || 0), 0);
+    const totalDebt = tripOrders.reduce((s, o) => s + o.debtAmount, 0);
+
+    recHtml = `
+      <div class="card p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase text-slate-800">Đối soát chuyến: ${trip.tripCode}</h3>
+          <button onclick="exportExcelReport('${trip.tripId}')" class="btn btn-emerald !py-1.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-blue-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tổng doanh thu hàng giao</p><p class="font-bold text-blue-700 text-sm">${fmtVND(totalSales)}</p></div>
+          <div class="bg-emerald-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tổng tiền mặt phải nộp (gồm nợ cũ)</p><p class="font-bold text-emerald-700 text-sm">${fmtVND(totalCash)}</p></div>
+          <div class="bg-indigo-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tổng chuyển khoản (gồm nợ cũ)</p><p class="font-bold text-indigo-700 text-sm">${fmtVND(totalBank)}</p></div>
+          <div class="bg-rose-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Công nợ phát sinh trong chuyến</p><p class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</p></div>
+        </div>
+        <table class="w-full text-[11px] border-collapse">
+          <thead><tr class="bg-slate-100"><th class="p-1.5 text-left">Mặt hàng</th><th class="p-1.5 text-center">Xuất kho</th><th class="p-1.5 text-center">Đã giao</th><th class="p-1.5 text-center">Tồn sổ</th><th class="p-1.5 text-center">Thực tế đếm</th></tr></thead>
+          <tbody>
+            ${stock.map(s => `
+              <tr class="border-t border-slate-100">
+                <td class="p-1.5 font-medium">${s.name}</td>
+                <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
+                <td class="p-1.5 text-center">${s.delivered}</td>
+                <td class="p-1.5 text-center font-bold text-blue-700">${s.expectedOnTruck}</td>
+                <td class="p-1.5 text-center"><input type="number" value="${s.expectedOnTruck}" class="inp !w-16 !py-1 text-center font-bold"></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <p class="text-[11px] text-slate-500 italic">* Bàn giao tiền mặt thực hiện thủ công ngoài sổ; hệ thống đối chiếu số lượng tồn thực tế khớp với lượng xuất kho.</p>
+      </div>
+    `;
+  }
+
+  el.innerHTML = recHtml + `
+    <div class="card p-3.5 space-y-2">
+      <h3 class="text-xs font-bold uppercase text-slate-700">Nhật ký thao tác hệ thống (${store.auditLogs.length})</h3>
+      <div class="space-y-1 max-h-48 overflow-y-auto text-[11px] text-slate-600">
+        ${store.auditLogs.slice(0, 15).map(l => `<p>• [${l.createdAt.slice(11, 19)}] <b>${l.action}</b> (${l.objectType}: ${l.objectId})</p>`).join('') || '<p class="text-slate-400">Chưa có nhật ký</p>'}
+      </div>
+    </div>
+  `;
+}
+
+window.exportExcelReport = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  const stock = calcVehicleStock(store, tripId);
+  const orders = store.orders.filter(o => o.tripId === tripId);
+
+  const wb = XLSX.utils.book_new();
+  const wsStock = XLSX.utils.json_to_sheet(stock.map(s => ({
+    'Mã SP': s.productId, 'Tên hàng': s.name, 'ĐVT': s.unit,
+    'Xuất kho + Bổ sung': s.loaded + s.restocked, 'Đã giao thực tế': s.delivered, 'Tồn cuối theo sổ': s.expectedOnTruck
+  })));
+  const wsOrders = XLSX.utils.json_to_sheet(orders.map(o => {
+    const c = store.customers.find(x => x.customerId === o.customerId);
+    return {
+      'Mã đơn': o.orderId, 'Khách hàng': c?.name || '', 'Tiền hàng giao': o.deliveredTotal,
+      'Tiền mặt': o.cashPaid, 'Chuyển khoản': o.transferPaid, 'Nợ đơn': o.debtAmount,
+      'Thu nợ cũ (TM+CK)': o.oldDebtCollected || 0, 'Ghi chú': o.note
+    };
+  }));
+  XLSX.utils.book_append_sheet(wb, wsStock, 'Doi_soat_hang');
+  XLSX.utils.book_append_sheet(wb, wsOrders, 'Bang_ke_don_hang');
+  XLSX.writeFile(wb, `Bao_cao_${trip?.tripCode || 'giao_hang'}.xlsx`);
+};
+
+// ==========================================
+// 5. CỔNG CHỜ AI ĐỌC ĐƠN ZALO & ĐỀ XUẤT CHUYẾN
+// ==========================================
+window.openAiZaloPreview = () => {
+  showModal(`
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm text-indigo-800"><i class="fa-solid fa-robot mr-1.5"></i>Module mở rộng: AI đọc đơn từ Zalo</h3>
+      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <p class="text-xs text-slate-600 leading-relaxed">Kiến trúc dữ liệu đã sẵn sàng tiếp nhận đơn từ ảnh chụp màn hình hoặc tin nhắn Zalo của khách để tự động nhận diện cửa hàng, mặt hàng và đề xuất ghép vào chuyến giao đang hoạt động.</p>
+    <textarea id="ai-zalo-sample" rows="3" class="inp text-xs" placeholder="Dán thử tin nhắn khách đặt hàng qua Zalo (VD: Tạp hóa Cô Lan lấy 10 bình nước 20L và 3 thùng 500ml sáng nay nhé)"></textarea>
+    <button onclick="simulateAiZaloParse()" class="btn btn-primary w-full">Chạy thử bộ phân tích & đề xuất chuyến</button>
+  `);
+};
+
+window.simulateAiZaloParse = () => {
+  const txt = document.getElementById('ai-zalo-sample').value.trim();
+  if (!txt) return alert('Hãy nhập nội dung tin nhắn khách đặt');
+  const active = getActiveTrip();
+  const payload = normalizeAiZaloOrder({ customerName: txt, rawText: txt, suggestedTripId: active?.tripId || null });
+  store.aiDraftOrders.unshift(payload);
+  saveStore(store);
+  closeModal();
+  alert(`Đã tiếp nhận vào hàng đợi AI! ${active ? 'Đề xuất ghép vào chuyến: ' + active.tripCode : 'Hiện chưa có chuyến đang chạy để ghép.'}`);
+};
+
+function showModal(html) {
+  document.getElementById('modal-box').innerHTML = html;
+  document.getElementById('modal-backdrop').classList.remove('hidden');
+}
+window.closeModal = () => document.getElementById('modal-backdrop').classList.add('hidden');
+</script>
+</body>
+</html>
