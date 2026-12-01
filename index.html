@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 1.1</title>
+<title>Sổ Giao Hàng Điện Tử 1.3</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -18,13 +18,13 @@
   .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
   .inp { width: 100%; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem; font-size: 13px; outline: none; }
   .inp:focus { border-color: #2563eb; background: #fff; }
+  .inp[readonly] { background: #e2e8f0; color: #475569; cursor: not-allowed; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600; font-size: 13px; border-radius: 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; transition: 0.12s; user-select: none; }
   .btn:active { transform: scale(0.96); }
   .btn-primary { background: #2563eb; color: #fff; }
   .btn-emerald { background: #059669; color: #fff; }
   .btn-amber { background: #d97706; color: #fff; }
   .btn-soft { background: #f1f5f9; color: #334155; }
-  /* Nút tăng giảm số lượng cỡ lớn cho cảm ứng điện thoại */
   .step-btn {
     width: 44px; height: 44px; border-radius: 12px;
     display: inline-flex; align-items: center; justify-content: center;
@@ -32,6 +32,21 @@
     transition: transform 0.08s, background-color 0.1s;
   }
   .step-btn:active { transform: scale(0.92); }
+  .pin-label-tooltip {
+    background: #1e293b !important;
+    color: #ffffff !important;
+    border: 1.5px solid #ffffff !important;
+    border-radius: 8px !important;
+    padding: 2px 7px !important;
+    font-family: 'Be Vietnam Pro', sans-serif !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35) !important;
+    white-space: nowrap !important;
+  }
+  .pin-label-tooltip::before {
+    border-top-color: #1e293b !important;
+  }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
@@ -42,7 +57,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 1.1 • Hỗ trợ bản đồ Offline & Bảng giá</p>
+      <p class="text-xs text-slate-500">Phiên bản 1.3 • Lên đơn nhanh & Thanh toán 1 chạm</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -57,8 +72,8 @@
     </div>
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
       <p class="font-bold text-slate-700">Tài khoản dùng thử (Mật khẩu: 123):</p>
-      <p>• <b>admin</b>: Thiết lập Danh mục hàng, ĐVT, Giá riêng & Đối soát</p>
-      <p>• <b>hung</b>: Lái xe (Bản đồ Offline + Lập/Sửa đơn + Thu nợ cũ)</p>
+      <p>• <b>admin</b>: Quản trị Danh mục, Khách hàng, Giá riêng & Đối soát</p>
+      <p>• <b>hung</b>: Lái xe (Bản đồ + Lên đơn nhanh + Thanh toán 1 chạm)</p>
       <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến + Kiểm đếm tồn)</p>
     </div>
   </div>
@@ -86,12 +101,12 @@
   </header>
 
   <!-- NỘI DUNG CÁC TAB -->
-  <main class="flex-1 pb-20">
+  <main class="flex-1 pb-24">
     <!-- TAB 1: BẢN ĐỒ TRUNG TÂM -->
     <section id="tab-map" class="relative">
       <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 flex items-center gap-1.5">
-        <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm cửa hàng, SĐT...">
-        <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i><span class="hidden sm:inline">Lưu bản đồ Offline</span></button>
+        <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm tên hiển thị, cửa hàng, SĐT...">
+        <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i><span class="hidden sm:inline">Bản đồ Offline</span></button>
         <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách</button>
       </div>
       <div id="map"></div>
@@ -125,7 +140,6 @@
 import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice } from './services/database.js';
 import { normalizeAiZaloOrder } from './services/firebase.js';
 
-// Đăng ký Service Worker hỗ trợ Offline & Cache bản đồ
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
@@ -135,6 +149,9 @@ let currentUser = null;
 let map = null;
 let markersLayer = null;
 let myLocationMarker = null;
+
+// Chế độ thanh toán mặc định trên form lên đơn: 'cash' | 'bank' | 'debt'
+let currentPayMode = 'cash';
 
 const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -207,7 +224,7 @@ function refreshAll() {
 }
 
 // ==========================================
-// 1. BẢN ĐỒ LEAFLET + LƯU ĐỆM OFFLINE + GPS
+// 1. BẢN ĐỒ LEAFLET + NHÃN TÊN HIỂN THỊ TRÊN ĐẦU GHIM
 // ==========================================
 function initMap() {
   if (map) return;
@@ -218,11 +235,10 @@ function initMap() {
   }).addTo(map);
   markersLayer = L.layerGroup().addTo(map);
 
-  // Nút định vị nhanh vị trí xe hiện tại (GPS hoạt động cả khi Offline)
-  const locateBtn = L.control({ position: 'bottomright' });
+  const locateBtn = L.control({ position: 'topleft' });
   locateBtn.onAdd = () => {
     const div = L.DomUtil.create('div', 'leaflet-bar');
-    div.innerHTML = `<button type="button" title="Vị trí GPS của tôi" style="width:40px;height:40px;background:#fff;border:none;font-size:16px;color:#2563eb;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-location-crosshairs"></i></button>`;
+    div.innerHTML = `<button type="button" title="Vị trí GPS của tôi" style="width:36px;height:36px;background:#fff;border:none;font-size:15px;color:#2563eb;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-location-crosshairs"></i></button>`;
     div.onclick = (e) => {
       e.stopPropagation();
       centerToMyGPS();
@@ -244,7 +260,6 @@ window.centerToMyGPS = () => {
   }, () => alert('Không lấy được GPS, hãy bật Định vị (Location) trên điện thoại'));
 };
 
-// Tải trước các mảnh bản đồ xung quanh vùng đang xem để dùng khi mất mạng
 window.precacheCurrentMapArea = async () => {
   if (!navigator.onLine) return alert('Bạn đang Offline. Hãy bật mạng 1 lần để tải vùng bản đồ này về máy!');
   if (!map || !('caches' in window)) return alert('Trình duyệt không hỗ trợ lưu bản đồ Offline.');
@@ -270,26 +285,40 @@ window.precacheCurrentMapArea = async () => {
       if (res.ok) { await cache.put(u, res); okCount++; }
     } catch (_) {}
   }));
-  alert(`Đã tải xong ${okCount} mảnh bản đồ quanh khu vực này vào bộ nhớ Offline! Khi đi vào vùng mất sóng, bản đồ và GPS vẫn hoạt động bình thường.`);
+  alert(`Đã tải xong ${okCount} mảnh bản đồ quanh khu vực này vào bộ nhớ Offline!`);
 };
 
 window.renderMapMarkers = () => {
   if (!markersLayer) return;
   markersLayer.clearLayers();
   const kw = (document.getElementById('map-search')?.value || '').toLowerCase().trim();
-  const list = store.customers.filter(c => c.active && (!kw || `${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(kw)));
+  const list = store.customers.filter(c => c.active && (!kw || `${c.displayName || ''} ${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(kw)));
+
   list.forEach(c => {
     const marker = L.marker([c.latitude, c.longitude]).addTo(markersLayer);
+    const labelText = (c.displayName || c.name || '').trim();
+
+    if (labelText) {
+      marker.bindTooltip(labelText, {
+        permanent: true,
+        direction: 'top',
+        offset: [0, -34],
+        className: 'pin-label-tooltip'
+      });
+    }
+
     const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
     const totalDebt = custOrders.reduce((s, o) => s + (o.debtAmount || 0), 0);
     marker.bindPopup(`
-      <div style="min-width:220px;font-family:'Be Vietnam Pro',sans-serif">
-        <p style="font-weight:700;font-size:14px;margin:0 0 2px">${c.name}</p>
+      <div style="min-width:225px;font-family:'Be Vietnam Pro',sans-serif">
+        <p style="font-weight:800;font-size:14px;color:#0f172a;margin:0 0 1px">${labelText}</p>
+        ${c.name && c.name !== labelText ? `<p style="font-size:11px;color:#64748b;margin:0 0 3px">${c.name}</p>` : ''}
         <p style="font-size:11px;color:#475569;margin:0 0 4px">${c.phone || 'Chưa có SĐT'} • ${c.address || ''}</p>
         <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:700;margin:0 0 8px">Công nợ: ${fmtVND(totalDebt)}</p>
-        <div style="display:flex;gap:6px">
-          <button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer">+ Lập đơn</button>
-          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:600;cursor:pointer">Lịch sử</button>
+        <div style="display:flex;gap:5px">
+          <button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">+ Lập đơn</button>
+          <button onclick="window.openEditCustomerModal('${c.customerId}')" style="background:#fef3c7;color:#92400e;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">Sửa TT</button>
+          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:600;cursor:pointer">Lịch sử</button>
         </div>
       </div>
     `);
@@ -304,7 +333,14 @@ window.openNewCustomerModal = () => {
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-2.5 text-xs">
-      <input id="nc-name" class="inp" placeholder="Tên cửa hàng / Tên nhận diện (*)">
+      <div>
+        <label class="block text-[10px] font-bold text-blue-700 mb-1">Tên hiển thị trên đầu ghim bản đồ (*)</label>
+        <input id="nc-display" class="inp border-blue-300 font-bold" placeholder="VD: Cô Lan, Quán Bình Minh...">
+      </div>
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên đầy đủ cửa hàng / Chủ hộ</label>
+        <input id="nc-name" class="inp" placeholder="VD: Cửa hàng tạp hóa Cô Lan">
+      </div>
       <input id="nc-phone" class="inp" placeholder="Số điện thoại">
       <input id="nc-addr" class="inp" placeholder="Địa chỉ / Thôn xóm">
       <div class="grid grid-cols-2 gap-2">
@@ -328,11 +364,13 @@ window.getGPSForCustomer = () => {
 };
 
 window.saveNewCustomer = () => {
-  const name = document.getElementById('nc-name').value.trim();
-  if (!name) return alert('Vui lòng nhập tên cửa hàng');
+  const displayName = document.getElementById('nc-display').value.trim();
+  const fullName = document.getElementById('nc-name').value.trim();
+  if (!displayName && !fullName) return alert('Vui lòng nhập Tên hiển thị hoặc Tên cửa hàng');
   const cust = {
     customerId: uid('c'),
-    name,
+    displayName: displayName || fullName,
+    name: fullName || displayName,
     phone: document.getElementById('nc-phone').value.trim(),
     address: document.getElementById('nc-addr').value.trim(),
     latitude: parseFloat(document.getElementById('nc-lat').value) || 22.158,
@@ -351,6 +389,83 @@ window.saveNewCustomer = () => {
   openOrderForm(cust.customerId);
 };
 
+window.openEditCustomerModal = (customerId) => {
+  const c = store.customers.find(x => x.customerId === customerId);
+  if (!c) return;
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-amber-700 uppercase">Cập nhật hồ sơ khách hàng</span>
+        <h3 class="font-bold text-sm text-slate-900">${c.displayName || c.name}</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2.5 text-xs">
+      <div>
+        <label class="block text-[10px] font-bold text-blue-700 mb-1">Tên hiển thị trên đầu ghim bản đồ (*)</label>
+        <input id="ec-display" class="inp border-blue-300 font-bold" value="${c.displayName || c.name || ''}">
+      </div>
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên đầy đủ cửa hàng / Chủ hộ</label>
+        <input id="ec-name" class="inp" value="${c.name || ''}">
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Số điện thoại</label>
+          <input id="ec-phone" class="inp" value="${c.phone || ''}">
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Trạng thái</label>
+          <select id="ec-active" class="inp">
+            <option value="true" ${c.active ? 'selected' : ''}>Đang giao dịch</option>
+            <option value="false" ${!c.active ? 'selected' : ''}>Ngừng hoạt động</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Địa chỉ chi tiết</label>
+        <input id="ec-addr" class="inp" value="${c.address || ''}">
+      </div>
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Ghi chú giao hàng</label>
+        <input id="ec-note" class="inp" value="${c.note || ''}">
+      </div>
+      <div class="bg-slate-100 p-2.5 rounded-xl space-y-1">
+        <p class="text-[10px] font-bold text-slate-600"><i class="fa-solid fa-lock mr-1"></i>Tọa độ ghim bản đồ (Khóa chỉnh sửa để giữ chuẩn vị trí):</p>
+        <div class="grid grid-cols-2 gap-2">
+          <input class="inp !py-1 text-[11px]" value="Vĩ độ: ${c.latitude}" readonly>
+          <input class="inp !py-1 text-[11px]" value="Kinh độ: ${c.longitude}" readonly>
+        </div>
+      </div>
+      <button type="button" onclick="saveEditCustomer('${c.customerId}')" class="btn btn-primary w-full py-3">Lưu thay đổi thông tin khách hàng</button>
+    </div>
+  `);
+};
+
+window.saveEditCustomer = (customerId) => {
+  const idx = store.customers.findIndex(x => x.customerId === customerId);
+  if (idx === -1) return;
+  const displayName = document.getElementById('ec-display').value.trim();
+  const fullName = document.getElementById('ec-name').value.trim();
+  if (!displayName && !fullName) return alert('Tên hiển thị không được để trống');
+
+  const oldCopy = structuredClone(store.customers[idx]);
+  store.customers[idx] = {
+    ...store.customers[idx],
+    displayName: displayName || fullName,
+    name: fullName || displayName,
+    phone: document.getElementById('ec-phone').value.trim(),
+    address: document.getElementById('ec-addr').value.trim(),
+    note: document.getElementById('ec-note').value.trim(),
+    active: document.getElementById('ec-active').value === 'true',
+    updatedAt: new Date().toISOString()
+  };
+  appendAudit(store, currentUser.userId, 'EDIT_CUSTOMER', 'CUSTOMERS', customerId, oldCopy, store.customers[idx]);
+  saveStore(store);
+  closeModal();
+  refreshAll();
+};
+
 window.openCustomerDetail = (customerId) => {
   const c = store.customers.find(x => x.customerId === customerId);
   const orders = store.orders.filter(o => o.customerId === customerId);
@@ -358,7 +473,7 @@ window.openCustomerDetail = (customerId) => {
   showModal(`
     <div class="flex items-center justify-between">
       <div>
-        <h3 class="font-bold text-sm text-slate-900">${c.name}</h3>
+        <h3 class="font-bold text-sm text-slate-900">${c.displayName || c.name} <span class="text-xs font-normal text-slate-500">(${c.name})</span></h3>
         <p class="text-[11px] text-slate-500">${c.phone || ''} • ${c.address || ''}</p>
       </div>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
@@ -372,14 +487,17 @@ window.openCustomerDetail = (customerId) => {
         <div class="card p-2.5 text-xs space-y-1">
           <div class="flex justify-between font-bold">
             <span>Đơn ${o.orderId.slice(-5).toUpperCase()} (${o.createdAt.slice(0, 10)})</span>
-            <span class="text-blue-700">Giao: ${fmtVND(o.deliveredTotal)}</span>
+            <span class="text-blue-700">Tiền hàng: ${fmtVND(o.deliveredTotal)}</span>
           </div>
-          <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: giao <b>${i.quantityDelivered}</b>/${i.quantityOrdered} ${i.unitSnapshot}`).join(', ')}</p>
-          <p class="text-[11px] text-slate-500">TM: ${fmtVND(o.cashPaid)} • CK: ${fmtVND(o.transferPaid)} • Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b> ${o.oldDebtCollected ? `• Thu nợ cũ: <b class="text-emerald-600">${fmtVND(o.oldDebtCollected)}</b>` : ''}</p>
+          <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b> ${i.unitSnapshot}`).join(', ')}</p>
+          <p class="text-[11px] text-slate-500">TM: ${fmtVND(o.cashPaid)} • CK chủ kho: ${fmtVND(o.transferPaid)} • Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b> ${o.oldDebtCollected ? `• Thu nợ cũ: <b class="text-emerald-600">${fmtVND(o.oldDebtCollected)}</b>` : ''}</p>
         </div>
       `).join('') : '<p class="text-xs text-slate-400 text-center py-4">Chưa có lịch sử giao dịch</p>'}
     </div>
-    <button onclick="openOrderForm('${c.customerId}')" class="btn btn-primary w-full py-2.5">+ Lập đơn mới cho khách này</button>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="openEditCustomerModal('${c.customerId}')" class="btn btn-soft py-2.5"><i class="fa-solid fa-user-pen"></i>Sửa thông tin</button>
+      <button onclick="openOrderForm('${c.customerId}')" class="btn btn-primary py-2.5">+ Lập đơn mới</button>
+    </div>
   `);
 };
 
@@ -561,29 +679,21 @@ window.requestReconcile = (tripId) => {
 let holdTimer = null;
 let holdInterval = null;
 
-function applyStep(inputId, delta, syncTargetId = null) {
+function applyStep(inputId, delta) {
   const inp = document.getElementById(inputId);
   if (!inp) return;
   const oldVal = Math.max(0, Number(inp.value) || 0);
   const nextVal = Math.max(0, oldVal + delta);
   inp.value = nextVal;
-
-  // Nếu đang tăng/giảm SL Đặt và SL Thực giao đang khớp theo SL Đặt thì tự động đồng bộ theo cho nhanh
-  if (syncTargetId) {
-    const targetInp = document.getElementById(syncTargetId);
-    if (targetInp && Number(targetInp.value) === oldVal) {
-      targetInp.value = nextVal;
-    }
-  }
-  if (typeof window.recalcOrderModal === 'function') window.recalcOrderModal();
+  if (typeof window.recalcOrderModal === 'function') window.recalcOrderModal(true);
 }
 
-window.startHoldStep = (inputId, delta, syncTargetId = null) => {
+window.startHoldStep = (inputId, delta) => {
   stopHoldStep();
-  applyStep(inputId, delta, syncTargetId); // Chạm 1 lần nhảy ngay 1 đơn vị
+  applyStep(inputId, delta);
   holdTimer = setTimeout(() => {
     holdInterval = setInterval(() => {
-      applyStep(inputId, delta, syncTargetId); // Nhấn giữ tự động nhảy liên tục
+      applyStep(inputId, delta);
     }, 95);
   }, 350);
 };
@@ -596,112 +706,121 @@ window.stopHoldStep = () => {
 };
 
 // ==========================================
-// 4. LẬP ĐƠN / SỬA ĐƠN (HIỂN THỊ ĐVT + GIÁ RIÊNG + NÚT TO)
+// 4. LÊN ĐƠN GỌN GÀNG (1 DÒNG SỐ LƯỢNG + THANH TOÁN MẶC ĐỊNH = GIÁ TRỊ ĐƠN)
 // ==========================================
+window.setOrderPayMode = (mode) => {
+  currentPayMode = mode;
+  ['cash', 'bank', 'debt'].forEach(m => {
+    const btn = document.getElementById('pm-btn-' + m);
+    if (!btn) return;
+    if (m === mode) {
+      btn.className = m === 'cash'
+        ? 'py-2 px-2 rounded-xl font-bold text-[11px] bg-emerald-600 text-white shadow-sm'
+        : m === 'bank'
+          ? 'py-2 px-2 rounded-xl font-bold text-[11px] bg-indigo-600 text-white shadow-sm'
+          : 'py-2 px-2 rounded-xl font-bold text-[11px] bg-rose-600 text-white shadow-sm';
+    } else {
+      btn.className = 'py-2 px-2 rounded-xl font-semibold text-[11px] bg-white text-slate-600 border border-slate-200';
+    }
+  });
+  window.recalcOrderModal(true);
+};
+
 window.openOrderForm = (customerId, editOrderId = null) => {
   const active = getActiveTrip();
   if (!active) return alert('Bạn cần tạo chuyến và nhận hàng xuất kho trước khi lập đơn!');
   const cust = store.customers.find(c => c.customerId === customerId);
   const existing = editOrderId ? store.orders.find(o => o.orderId === editOrderId) : null;
 
+  // Xác định chế độ thanh toán ban đầu khi mở đơn
+  if (existing) {
+    if (existing.transferPaid > 0 && existing.cashPaid === 0 && existing.debtAmount === 0) currentPayMode = 'bank';
+    else if (existing.debtAmount > 0 && existing.cashPaid === 0 && existing.transferPaid === 0) currentPayMode = 'debt';
+    else currentPayMode = 'cash';
+  } else {
+    currentPayMode = 'cash';
+  }
+
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
       <div>
-        <span class="text-[10px] font-bold text-blue-600 uppercase">${existing ? 'Chỉnh sửa đơn đã giao' : 'Lập đơn & Xác nhận giao'}</span>
-        <h3 class="font-bold text-base text-slate-900">${cust.name}</h3>
+        <span class="text-[10px] font-bold text-blue-600 uppercase">${existing ? 'Chỉnh sửa đơn hàng' : 'Lên đơn giao hàng'}</span>
+        <h3 class="font-bold text-base text-slate-900">${cust.displayName || cust.name}</h3>
       </div>
       <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
     </div>
 
     <div class="space-y-3 text-xs">
-      <div class="flex items-center justify-between bg-blue-50/70 px-3 py-1.5 rounded-xl text-[11px] text-blue-800">
-        <span><i class="fa-solid fa-hand-pointer mr-1"></i>Chạm <b>+/-</b> tăng giảm 1, <b>nhấn giữ</b> để tự tăng nhanh</span>
-      </div>
-
-      <div class="space-y-2.5 max-h-[44vh] overflow-y-auto pr-0.5">
+      <!-- Danh sách mặt hàng: 1 dòng nhập số lượng duy nhất -->
+      <div class="space-y-2 max-h-[42vh] overflow-y-auto pr-0.5">
         ${store.products.filter(p => p.active).map(p => {
           const oldItem = existing?.items?.find(i => i.productId === p.productId);
           const eff = getEffectivePrice(store, customerId, p.productId);
-          const qOrd = oldItem ? oldItem.quantityOrdered : 0;
-          const qDel = oldItem ? oldItem.quantityDelivered : 0;
+          const qty = oldItem ? oldItem.quantityDelivered : 0;
           const price = oldItem ? oldItem.unitPrice : eff.price;
           const unitLabel = oldItem ? oldItem.unitSnapshot : p.unit;
           return `
-            <div class="card p-3 space-y-2.5 border-slate-200">
-              <div class="flex justify-between items-start gap-2">
-                <div>
-                  <span class="font-bold text-sm text-slate-900">${p.name}</span>
-                  <span class="ml-1.5 inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">ĐVT: ${unitLabel}</span>
-                </div>
-                <div class="text-right shrink-0">
-                  <span class="text-blue-700 font-bold text-sm">${fmtVND(price)}</span>
-                  <span class="block text-[10px] text-slate-400">/${unitLabel} ${eff.isCustom && !oldItem ? '<b class="text-amber-600">(Giá riêng)</b>' : ''}</span>
+            <div class="card p-2.5 flex items-center justify-between gap-2 border-slate-200">
+              <div class="min-w-0 flex-1">
+                <p class="font-bold text-sm text-slate-900 leading-snug">${p.name}</p>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">ĐVT: ${unitLabel}</span>
+                  <span class="text-blue-700 font-bold text-xs">${fmtVND(price)}/${unitLabel}</span>
+                  ${eff.isCustom && !oldItem ? '<span class="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">Giá riêng</span>' : ''}
                 </div>
               </div>
 
-              <!-- Dòng 1: Số lượng đặt -->
-              <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-xl">
-                <div>
-                  <span class="font-semibold text-slate-700">SL Đặt</span>
-                  <span class="text-[11px] text-slate-500 ml-1">(${unitLabel})</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <button type="button"
-                    onpointerdown="startHoldStep('ord-q-${p.productId}', -1, 'del-q-${p.productId}')"
-                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
-                    class="step-btn bg-slate-200 text-slate-800 hover:bg-slate-300">-</button>
-                  <input type="number" min="0" value="${qOrd}" oninput="recalcOrderModal()"
-                    id="ord-q-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${unitLabel}"
-                    class="inp !w-16 !h-11 text-center font-extrabold text-base bg-white">
-                  <button type="button"
-                    onpointerdown="startHoldStep('ord-q-${p.productId}', 1, 'del-q-${p.productId}')"
-                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
-                    class="step-btn bg-blue-600 text-white hover:bg-blue-700">+</button>
-                </div>
-              </div>
-
-              <!-- Dòng 2: Số lượng thực giao -->
-              <div class="flex items-center justify-between bg-emerald-50/70 border border-emerald-200/70 px-2.5 py-1.5 rounded-xl">
-                <div>
-                  <span class="font-bold text-emerald-800">Thực giao</span>
-                  <span class="text-[11px] text-emerald-700 ml-1">(${unitLabel})</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <button type="button"
-                    onpointerdown="startHoldStep('del-q-${p.productId}', -1)"
-                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
-                    class="step-btn bg-emerald-200/80 text-emerald-900">-</button>
-                  <input type="number" min="0" value="${qDel}" oninput="recalcOrderModal()"
-                    id="del-q-${p.productId}"
-                    class="inp !w-16 !h-11 text-center font-extrabold text-base border-emerald-400 bg-white text-emerald-900">
-                  <button type="button"
-                    onpointerdown="startHoldStep('del-q-${p.productId}', 1)"
-                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
-                    class="step-btn bg-emerald-600 text-white">+</button>
-                </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button"
+                  onpointerdown="startHoldStep('qty-${p.productId}', -1)"
+                  onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                  class="step-btn bg-slate-200 text-slate-800 hover:bg-slate-300">-</button>
+                <input type="number" min="0" value="${qty}" oninput="recalcOrderModal(true)"
+                  id="qty-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${unitLabel}"
+                  class="inp !w-16 !h-11 text-center font-extrabold text-base bg-white border-blue-300">
+                <button type="button"
+                  onpointerdown="startHoldStep('qty-${p.productId}', 1)"
+                  onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                  class="step-btn bg-blue-600 text-white hover:bg-blue-700">+</button>
               </div>
             </div>
           `;
         }).join('')}
       </div>
 
-      <div class="bg-slate-100 rounded-xl p-3 space-y-2">
-        <div class="flex justify-between items-center font-bold text-slate-800">
-          <span>Tiền hàng thực giao (Đơn này):</span>
-          <span id="ord-total-display" class="text-blue-700 text-base">0 đ</span>
+      <!-- Khối tiền hàng & Thanh toán 1 chạm -->
+      <div class="bg-slate-100 rounded-2xl p-3 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="font-bold text-slate-800 text-xs">Tổng tiền đơn hàng:</span>
+          <span id="ord-total-display" class="text-blue-700 font-extrabold text-lg">0 đ</span>
         </div>
+
+        <!-- 3 nút chọn nhanh 1 chạm -->
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" id="pm-btn-cash" onclick="setOrderPayMode('cash')" class="py-2 px-2 rounded-xl font-bold text-[11px] bg-emerald-600 text-white shadow-sm">
+            <i class="fa-solid fa-money-bill-wave mr-1"></i>Tiền mặt đủ
+          </button>
+          <button type="button" id="pm-btn-bank" onclick="setOrderPayMode('bank')" class="py-2 px-2 rounded-xl font-semibold text-[11px] bg-white text-slate-600 border border-slate-200">
+            <i class="fa-solid fa-building-columns mr-1"></i>CK chủ kho
+          </button>
+          <button type="button" id="pm-btn-debt" onclick="setOrderPayMode('debt')" class="py-2 px-2 rounded-xl font-semibold text-[11px] bg-white text-slate-600 border border-slate-200">
+            <i class="fa-solid fa-file-invoice-dollar mr-1"></i>Khách nợ
+          </button>
+        </div>
+
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="text-[10px] font-semibold text-slate-600">Khách trả tiền mặt</label>
-            <input type="number" min="0" value="${existing ? existing.cashPaid : 0}" oninput="recalcOrderModal()" id="pay-cash" class="inp !py-1.5 font-bold text-sm">
+            <label class="text-[10px] font-semibold text-slate-600">Tiền mặt lái xe thu</label>
+            <input type="number" min="0" value="${existing ? existing.cashPaid : 0}" oninput="recalcOrderModal(false)" id="pay-cash" class="inp !py-1.5 font-bold text-sm bg-white">
           </div>
           <div>
-            <label class="text-[10px] font-semibold text-slate-600">Khách chuyển khoản</label>
-            <input type="number" min="0" value="${existing ? existing.transferPaid : 0}" oninput="recalcOrderModal()" id="pay-bank" class="inp !py-1.5 font-bold text-sm">
+            <label class="text-[10px] font-semibold text-slate-600">Chuyển khoản cho chủ kho</label>
+            <input type="number" min="0" value="${existing ? existing.transferPaid : 0}" oninput="recalcOrderModal(false)" id="pay-bank" class="inp !py-1.5 font-bold text-sm bg-white">
           </div>
         </div>
-        <div class="flex justify-between text-xs pt-0.5">
-          <span class="text-slate-600">Công nợ phát sinh đơn này:</span>
+
+        <div class="flex justify-between items-center text-xs pt-0.5">
+          <span class="text-slate-600">Còn nợ lại trên đơn này:</span>
           <span id="ord-debt-display" class="font-bold text-rose-600 text-sm">0 đ</span>
         </div>
       </div>
@@ -722,55 +841,95 @@ window.openOrderForm = (customerId, editOrderId = null) => {
       </div>
 
       <input id="ord-note" class="inp" value="${existing ? existing.note : ''}" placeholder="Ghi chú đơn hàng...">
-      <button type="button" onclick="saveOrder('${cust.customerId}', '${editOrderId || ''}')" class="btn btn-primary w-full py-3.5 text-sm shadow-md">Lưu giao dịch & Tự cập nhật tồn kho</button>
+      <button type="button" id="save-order-btn" onclick="saveOrder('${cust.customerId}', '${editOrderId || ''}')" class="btn btn-emerald w-full py-3.5 text-sm shadow-md">
+        <i class="fa-solid fa-check-circle"></i>Xác nhận Thanh toán & Lưu đơn
+      </button>
     </div>
   `);
-  recalcOrderModal();
+
+  // Nếu mở đơn cũ thì giữ nguyên số tiền cũ; nếu lên đơn mới thì tự động điền mặc định = 100% giá trị đơn
+  if (existing) {
+    window.setOrderPayMode(currentPayMode);
+    document.getElementById('pay-cash').value = existing.cashPaid;
+    document.getElementById('pay-bank').value = existing.transferPaid;
+    window.recalcOrderModal(false);
+  } else {
+    window.setOrderPayMode('cash');
+  }
 };
 
-window.recalcOrderModal = () => {
-  let delTotal = 0;
+window.recalcOrderModal = (autoFillByMode = true) => {
+  let total = 0;
   store.products.filter(p => p.active).forEach(p => {
-    const qDel = Number(document.getElementById('del-q-' + p.productId)?.value || 0);
-    const price = Number(document.getElementById('ord-q-' + p.productId)?.dataset.price || 0);
-    delTotal += qDel * price;
+    const qty = Number(document.getElementById('qty-' + p.productId)?.value || 0);
+    const price = Number(document.getElementById('qty-' + p.productId)?.dataset.price || 0);
+    total += qty * price;
   });
-  const cash = Number(document.getElementById('pay-cash')?.value || 0);
-  const bank = Number(document.getElementById('pay-bank')?.value || 0);
-  const debt = Math.max(0, delTotal - cash - bank);
-  document.getElementById('ord-total-display').textContent = fmtVND(delTotal);
+
+  const cashEl = document.getElementById('pay-cash');
+  const bankEl = document.getElementById('pay-bank');
+  if (autoFillByMode && cashEl && bankEl) {
+    if (currentPayMode === 'cash') {
+      cashEl.value = total;
+      bankEl.value = 0;
+    } else if (currentPayMode === 'bank') {
+      cashEl.value = 0;
+      bankEl.value = total;
+    } else {
+      cashEl.value = 0;
+      bankEl.value = 0;
+    }
+  }
+
+  const cash = Number(cashEl?.value || 0);
+  const bank = Number(bankEl?.value || 0);
+  const debt = Math.max(0, total - cash - bank);
+
+  document.getElementById('ord-total-display').textContent = fmtVND(total);
   document.getElementById('ord-debt-display').textContent = fmtVND(debt);
+
+  const saveBtn = document.getElementById('save-order-btn');
+  if (saveBtn) {
+    if (currentPayMode === 'bank') {
+      saveBtn.className = 'btn w-full py-3.5 text-sm shadow-md bg-indigo-600 text-white';
+      saveBtn.innerHTML = `<i class="fa-solid fa-clock"></i>Lưu đơn & Chờ chủ kho nhận CK (${fmtVND(bank)})`;
+    } else if (debt > 0 && cash === 0 && bank === 0) {
+      saveBtn.className = 'btn w-full py-3.5 text-sm shadow-md bg-rose-600 text-white';
+      saveBtn.innerHTML = `<i class="fa-solid fa-file-signature"></i>Lưu đơn ghi nợ (${fmtVND(debt)})`;
+    } else {
+      saveBtn.className = 'btn btn-emerald w-full py-3.5 text-sm shadow-md';
+      saveBtn.innerHTML = `<i class="fa-solid fa-check-circle"></i>Thanh toán & Lưu đơn (${fmtVND(cash + bank)})`;
+    }
+  }
 };
 
 window.saveOrder = (customerId, editOrderId) => {
   const active = getActiveTrip();
   const items = [];
-  let orderedTotal = 0, deliveredTotal = 0;
+  let totalAmount = 0;
 
   store.products.filter(p => p.active).forEach(p => {
-    const qOrdEl = document.getElementById('ord-q-' + p.productId);
-    const qOrd = Number(qOrdEl?.value || 0);
-    const qDel = Number(document.getElementById('del-q-' + p.productId)?.value || 0);
-    const price = Number(qOrdEl?.dataset.price || p.basePrice);
-    if (qOrd > 0 || qDel > 0) {
-      orderedTotal += qOrd * price;
-      deliveredTotal += qDel * price;
+    const qtyEl = document.getElementById('qty-' + p.productId);
+    const qty = Number(qtyEl?.value || 0);
+    const price = Number(qtyEl?.dataset.price || p.basePrice);
+    if (qty > 0) {
+      totalAmount += qty * price;
       items.push({
         productId: p.productId,
-        productNameSnapshot: qOrdEl.dataset.name,
-        unitSnapshot: qOrdEl.dataset.unit,
-        quantityOrdered: qOrd,
-        quantityDelivered: qDel,
+        productNameSnapshot: qtyEl.dataset.name,
+        unitSnapshot: qtyEl.dataset.unit,
+        quantityOrdered: qty,
+        quantityDelivered: qty,
         unitPrice: price,
-        lineDeliveredTotal: qDel * price
+        lineDeliveredTotal: qty * price
       });
     }
   });
 
-  if (!items.length) return alert('Vui lòng nhập ít nhất 1 mặt hàng');
+  if (!items.length) return alert('Vui lòng chọn số lượng ít nhất 1 mặt hàng');
   const cashPaid = Number(document.getElementById('pay-cash').value || 0);
   const transferPaid = Number(document.getElementById('pay-bank').value || 0);
-  const debtAmount = Math.max(0, deliveredTotal - cashPaid - transferPaid);
+  const debtAmount = Math.max(0, totalAmount - cashPaid - transferPaid);
   const oldDebtCash = Number(document.getElementById('old-debt-cash').value || 0);
   const oldDebtBank = Number(document.getElementById('old-debt-bank').value || 0);
   const note = document.getElementById('ord-note').value.trim();
@@ -780,8 +939,16 @@ window.saveOrder = (customerId, editOrderId) => {
     const oldCopy = structuredClone(store.orders[idx]);
     store.orders[idx] = {
       ...store.orders[idx],
-      items, orderedTotal, deliveredTotal, cashPaid, transferPaid, debtAmount,
-      oldDebtCash, oldDebtBank, oldDebtCollected: oldDebtCash + oldDebtBank, note,
+      items,
+      orderedTotal: totalAmount,
+      deliveredTotal: totalAmount,
+      cashPaid,
+      transferPaid,
+      debtAmount,
+      oldDebtCash,
+      oldDebtBank,
+      oldDebtCollected: oldDebtCash + oldDebtBank,
+      note,
       updatedAt: new Date().toISOString()
     };
     appendAudit(store, currentUser.userId, 'EDIT_ORDER', 'ORDERS', editOrderId, oldCopy, store.orders[idx]);
@@ -792,9 +959,17 @@ window.saveOrder = (customerId, editOrderId) => {
       customerId,
       driverId: currentUser.userId,
       createdAt: new Date().toISOString(),
-      status: items.some(i => i.quantityDelivered < i.quantityOrdered) ? 'partially_delivered' : 'delivered',
-      items, orderedTotal, deliveredTotal, cashPaid, transferPaid, debtAmount,
-      oldDebtCash, oldDebtBank, oldDebtCollected: oldDebtCash + oldDebtBank, note
+      status: 'delivered',
+      items,
+      orderedTotal: totalAmount,
+      deliveredTotal: totalAmount,
+      cashPaid,
+      transferPaid,
+      debtAmount,
+      oldDebtCash,
+      oldDebtBank,
+      oldDebtCollected: oldDebtCash + oldDebtBank,
+      note
     };
     store.orders.unshift(order);
     appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', order.orderId, null, order);
@@ -818,15 +993,15 @@ function renderOrdersTab() {
         return `
           <div class="card p-3 space-y-1.5 text-xs">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-slate-900">${cust?.name || 'Khách lẻ'}</span>
+              <span class="font-bold text-slate-900">${cust?.displayName || cust?.name || 'Khách lẻ'}</span>
               <button onclick="openOrderForm('${o.customerId}', '${o.orderId}')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold text-[11px]"><i class="fa-solid fa-pen mr-1"></i>Sửa đơn</button>
             </div>
-            <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b>/${i.quantityOrdered} <span class="text-slate-400">${i.unitSnapshot}</span>`).join(' • ')}</p>
+            <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b> <span class="text-slate-400">${i.unitSnapshot}</span>`).join(' • ')}</p>
             <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] pt-1 border-t border-slate-100">
               <span>Tiền hàng: <b class="text-blue-700">${fmtVND(o.deliveredTotal)}</b></span>
-              <span>TM: <b>${fmtVND(o.cashPaid)}</b></span>
-              <span>CK: <b>${fmtVND(o.transferPaid)}</b></span>
-              <span>Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b></span>
+              ${o.cashPaid > 0 ? `<span class="text-emerald-700">TM: <b>${fmtVND(o.cashPaid)}</b></span>` : ''}
+              ${o.transferPaid > 0 ? `<span class="text-indigo-700">CK chủ kho: <b>${fmtVND(o.transferPaid)}</b></span>` : ''}
+              ${o.debtAmount > 0 ? `<span class="text-rose-600">Nợ đơn: <b>${fmtVND(o.debtAmount)}</b></span>` : ''}
               ${o.oldDebtCollected ? `<span class="text-emerald-700 font-bold">+ Thu nợ cũ: ${fmtVND(o.oldDebtCollected)}</span>` : ''}
             </div>
           </div>
@@ -837,15 +1012,52 @@ function renderOrdersTab() {
 }
 
 // ==========================================
-// 5. QUẢN TRỊ DANH MỤC SẢN PHẨM, ĐVT, GIÁ RIÊNG & ĐỐI SOÁT
+// 5. QUẢN TRỊ DANH MỤC KHÁCH HÀNG, SẢN PHẨM, ĐVT & ĐỐI SOÁT
 // ==========================================
+window.filterAdminCustomers = () => {
+  const kw = (document.getElementById('admin-cust-search')?.value || '').toLowerCase().trim();
+  document.querySelectorAll('.admin-cust-row').forEach(row => {
+    const txt = row.dataset.search || '';
+    row.style.display = (!kw || txt.includes(kw)) ? '' : 'none';
+  });
+};
+
 function renderAdminTab() {
   const el = document.getElementById('tab-admin');
   const isAdmin = currentUser?.role === 'admin';
   const trip = store.trips[0];
 
-  // Khối 1: Thiết lập Danh mục Sản phẩm & Đơn vị tính (Admin Setup)
-  let catalogHtml = `
+  let customerCatalogHtml = `
+    <div class="card p-3.5 space-y-3 border-emerald-200">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-xs font-bold uppercase text-emerald-800"><i class="fa-solid fa-store mr-1.5"></i>Danh mục Khách hàng (${store.customers.length})</h3>
+          <p class="text-[11px] text-slate-500">Chỉnh sửa tên hiển thị trên ghim & thông tin (Khóa vị trí GPS)</p>
+        </div>
+        <button onclick="openNewCustomerModal()" class="btn btn-emerald !py-1.5 !px-2.5 !text-[11px] shrink-0">+ Khách</button>
+      </div>
+      <input id="admin-cust-search" oninput="filterAdminCustomers()" class="inp !py-1.5" placeholder="Tìm nhanh tên hiển thị, cửa hàng, SĐT...">
+      <div class="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+        ${store.customers.map(c => `
+          <div class="admin-cust-row py-2 flex items-center justify-between gap-2 text-xs ${c.active ? '' : 'opacity-50'}"
+               data-search="${(`${c.displayName || ''} ${c.name || ''} ${c.phone || ''} ${c.address || ''}`).toLowerCase()}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white font-bold text-[10px]">${c.displayName || c.name}</span>
+                <span class="font-semibold text-slate-800 truncate">${c.name}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 truncate mt-0.5">${c.phone || 'Chưa có SĐT'} • ${c.address || 'Chưa có địa chỉ'}</p>
+            </div>
+            <button onclick="openEditCustomerModal('${c.customerId}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold shrink-0">
+              <i class="fa-solid fa-pen mr-1"></i>Sửa
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  let productCatalogHtml = `
     <div class="card p-3.5 space-y-3 border-blue-200">
       <div class="flex items-center justify-between">
         <div>
@@ -869,7 +1081,7 @@ function renderAdminTab() {
             </div>
             ${isAdmin ? `
               <div class="flex items-center gap-1.5 shrink-0">
-                <button onclick="openCustomPriceModal('${p.productId}')" title="Thiết lập giá riêng theo khách" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Giá riêng</button>
+                <button onclick="openCustomPriceModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Giá riêng</button>
                 <button onclick="openProductModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">Sửa</button>
               </div>
             ` : ''}
@@ -879,7 +1091,6 @@ function renderAdminTab() {
     </div>
   `;
 
-  // Khối 2: Đối soát chuyến cuối ngày & Xuất Excel
   let recHtml = '';
   if (trip) {
     const stock = calcVehicleStock(store, trip.tripId);
@@ -898,7 +1109,7 @@ function renderAdminTab() {
         <div class="grid grid-cols-2 gap-2 text-xs">
           <div class="bg-blue-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Doanh thu hàng đã giao</p><p class="font-bold text-blue-700 text-sm">${fmtVND(totalSales)}</p></div>
           <div class="bg-emerald-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tiền mặt nộp về (gồm nợ cũ)</p><p class="font-bold text-emerald-700 text-sm">${fmtVND(totalCash)}</p></div>
-          <div class="bg-indigo-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Chuyển khoản (gồm nợ cũ)</p><p class="font-bold text-indigo-700 text-sm">${fmtVND(totalBank)}</p></div>
+          <div class="bg-indigo-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Chuyển khoản chủ kho (gồm nợ cũ)</p><p class="font-bold text-indigo-700 text-sm">${fmtVND(totalBank)}</p></div>
           <div class="bg-rose-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Công nợ phát sinh mới</p><p class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</p></div>
         </div>
         <table class="w-full text-[11px] border-collapse">
@@ -919,7 +1130,7 @@ function renderAdminTab() {
     `;
   }
 
-  el.innerHTML = catalogHtml + recHtml + `
+  el.innerHTML = customerCatalogHtml + productCatalogHtml + recHtml + `
     <div class="card p-3.5 space-y-2">
       <h3 class="text-xs font-bold uppercase text-slate-700">Nhật ký thao tác hệ thống (${store.auditLogs.length})</h3>
       <div class="space-y-1 max-h-44 overflow-y-auto text-[11px] text-slate-600">
@@ -929,7 +1140,6 @@ function renderAdminTab() {
   `;
 }
 
-// Modal Quản lý Đơn vị tính
 window.openUnitManagerModal = () => {
   showModal(`
     <div class="flex items-center justify-between">
@@ -956,7 +1166,6 @@ window.addNewUnit = () => {
   openUnitManagerModal();
 };
 
-// Modal Thêm / Sửa Sản phẩm
 window.openProductModal = (productId = null) => {
   const p = productId ? store.products.find(x => x.productId === productId) : null;
   showModal(`
@@ -1019,7 +1228,6 @@ window.saveProduct = (productId) => {
   refreshAll();
 };
 
-// Modal Giá riêng theo Khách hàng
 window.openCustomPriceModal = (productId) => {
   const p = store.products.find(x => x.productId === productId);
   showModal(`
@@ -1035,7 +1243,7 @@ window.openCustomPriceModal = (productId) => {
         const cp = store.customerPrices.find(x => x.customerId === c.customerId && x.productId === productId);
         return `
           <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
-            <span class="font-semibold text-slate-800">${c.name}</span>
+            <span class="font-semibold text-slate-800">${c.displayName || c.name}</span>
             <input type="number" min="0" step="500" id="cp-${c.customerId}" value="${cp ? cp.customPrice : ''}" placeholder="${p.basePrice}" class="inp !w-28 text-right font-bold bg-white">
           </div>
         `;
@@ -1075,9 +1283,9 @@ window.exportExcelReport = (tripId) => {
   const wsOrders = XLSX.utils.json_to_sheet(orders.map(o => {
     const c = store.customers.find(x => x.customerId === o.customerId);
     return {
-      'Mã đơn': o.orderId, 'Khách hàng': c?.name || '', 'Tiền hàng giao': o.deliveredTotal,
-      'Tiền mặt': o.cashPaid, 'Chuyển khoản': o.transferPaid, 'Nợ đơn': o.debtAmount,
-      'Thu nợ cũ (TM+CK)': o.oldDebtCollected || 0, 'Ghi chú': o.note
+      'Mã đơn': o.orderId, 'Tên hiển thị': c?.displayName || '', 'Khách hàng': c?.name || '',
+      'Tiền hàng giao': o.deliveredTotal, 'Tiền mặt': o.cashPaid, 'Chuyển khoản chủ kho': o.transferPaid,
+      'Nợ đơn': o.debtAmount, 'Thu nợ cũ (TM+CK)': o.oldDebtCollected || 0, 'Ghi chú': o.note
     };
   }));
   XLSX.utils.book_append_sheet(wb, wsStock, 'Doi_soat_hang');

@@ -17,11 +17,10 @@ const DEFAULT_DATA = {
     { productId: 'p-02', sku: 'NS500', name: 'Nước suối chai 500ml (24c)', unit: 'Thùng', basePrice: 85000, active: true },
     { productId: 'p-03', sku: 'DA01', name: 'Đá sạch tinh khiết', unit: 'Túi', basePrice: 15000, active: true }
   ],
-  // Bảng giá riêng theo khách hàng: [{ customerId, productId, customPrice }]
   customerPrices: [],
   customers: [
-    { customerId: 'c-01', name: 'Tạp hóa Cô Lan', phone: '0912345678', address: 'Tổ 5, Thị trấn Chợ Đồn', latitude: 22.1568, longitude: 105.5912, note: 'Nhận hàng buổi sáng', createdBy: 'admin', active: true },
-    { customerId: 'c-02', name: 'Quán ăn Bình Minh', phone: '0987654321', address: 'Ngã ba Bằng Lũng, Chợ Đồn', latitude: 22.1595, longitude: 105.5945, note: 'Thường lấy 10 bình/lần', createdBy: 'admin', active: true }
+    { customerId: 'c-01', displayName: 'Cô Lan', name: 'Tạp hóa Cô Lan', phone: '0912345678', address: 'Tổ 5, Thị trấn Chợ Đồn', latitude: 22.1568, longitude: 105.5912, note: 'Nhận hàng buổi sáng', createdBy: 'admin', active: true },
+    { customerId: 'c-02', displayName: 'Bình Minh', name: 'Quán ăn Bình Minh', phone: '0987654321', address: 'Ngã ba Bằng Lũng, Chợ Đồn', latitude: 22.1595, longitude: 105.5945, note: 'Thường lấy 10 bình/lần', createdBy: 'admin', active: true }
   ],
   trips: [],
   tripStops: [],
@@ -41,9 +40,14 @@ export function loadStore() {
       return structuredClone(DEFAULT_DATA);
     }
     const parsed = JSON.parse(raw);
+    const customers = Array.isArray(parsed.customers)
+      ? parsed.customers.map(c => ({ ...c, displayName: c.displayName || c.name }))
+      : DEFAULT_DATA.customers;
+
     return {
       ...structuredClone(DEFAULT_DATA),
       ...parsed,
+      customers,
       units: Array.isArray(parsed.units) && parsed.units.length ? parsed.units : DEFAULT_DATA.units,
       customerPrices: Array.isArray(parsed.customerPrices) ? parsed.customerPrices : []
     };
@@ -60,7 +64,6 @@ export function uid(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-// Lấy đơn giá áp dụng cho khách hàng (Ưu tiên giá riêng -> Giá mặc định)
 export function getEffectivePrice(store, customerId, productId) {
   const custom = (store.customerPrices || []).find(
     cp => cp.customerId === customerId && cp.productId === productId
