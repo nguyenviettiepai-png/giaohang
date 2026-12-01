@@ -3,25 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 1.0</title>
+<title>Sổ Giao Hàng Điện Tử 1.1</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   body { font-family: 'Be Vietnam Pro', sans-serif; -webkit-tap-highlight-color: transparent; }
-  #map { height: calc(100vh - 135px); min-height: 420px; z-index: 1; }
+  #map { height: calc(100vh - 140px); min-height: 410px; z-index: 1; }
   .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
   .inp { width: 100%; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem; font-size: 13px; outline: none; }
   .inp:focus { border-color: #2563eb; background: #fff; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600; font-size: 13px; border-radius: 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; transition: 0.15s; }
-  .btn:active { transform: scale(0.97); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600; font-size: 13px; border-radius: 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; transition: 0.12s; user-select: none; }
+  .btn:active { transform: scale(0.96); }
   .btn-primary { background: #2563eb; color: #fff; }
   .btn-emerald { background: #059669; color: #fff; }
   .btn-amber { background: #d97706; color: #fff; }
   .btn-soft { background: #f1f5f9; color: #334155; }
+  /* Nút tăng giảm số lượng cỡ lớn cho cảm ứng điện thoại */
+  .step-btn {
+    width: 44px; height: 44px; border-radius: 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 800; user-select: none; touch-action: manipulation;
+    transition: transform 0.08s, background-color 0.1s;
+  }
+  .step-btn:active { transform: scale(0.92); }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
@@ -32,7 +42,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 1.0 • Đồng bộ đa thiết bị</p>
+      <p class="text-xs text-slate-500">Phiên bản 1.1 • Hỗ trợ bản đồ Offline & Bảng giá</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -46,10 +56,10 @@
       <button type="button" onclick="handleLogin()" class="btn btn-primary w-full py-3 shadow-md">Đăng nhập hệ thống</button>
     </div>
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
-      <p class="font-bold text-slate-700">Tài khoản thử nhanh (Mật khẩu: 123):</p>
-      <p>• <b>admin</b>: Quản trị viên (Toàn quyền + Xuất Excel)</p>
-      <p>• <b>hung</b>: Lái xe (Bản đồ + Lập/Sửa đơn + Thu nợ cũ)</p>
-      <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến + Đối soát tồn)</p>
+      <p class="font-bold text-slate-700">Tài khoản dùng thử (Mật khẩu: 123):</p>
+      <p>• <b>admin</b>: Thiết lập Danh mục hàng, ĐVT, Giá riêng & Đối soát</p>
+      <p>• <b>hung</b>: Lái xe (Bản đồ Offline + Lập/Sửa đơn + Thu nợ cũ)</p>
+      <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến + Kiểm đếm tồn)</p>
     </div>
   </div>
 </div>
@@ -57,19 +67,20 @@
 <!-- ỨNG DỤNG CHÍNH -->
 <div id="main-app" class="hidden min-h-screen max-w-4xl mx-auto bg-slate-50 flex flex-col relative shadow-xl">
   <!-- HEADER -->
-  <header class="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-0 z-30 flex items-center justify-between gap-2">
+  <header class="bg-white border-b border-slate-200 px-3.5 py-2.5 sticky top-0 z-30 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2 min-w-0">
       <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-truck-fast text-xs"></i></div>
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
-          <span class="font-bold text-sm text-slate-900 truncate">Sổ Giao Hàng 1.0</span>
+          <span class="font-bold text-sm text-slate-900 truncate">Sổ Giao Hàng</span>
           <span id="role-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Lái xe</span>
+          <span id="net-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Online</span>
         </div>
         <p id="active-trip-banner" class="text-[11px] text-slate-500 truncate">Chưa có chuyến đang chạy</p>
       </div>
     </div>
     <div class="flex items-center gap-1.5">
-      <button type="button" onclick="openAiZaloPreview()" title="Cổng chờ AI đọc đơn Zalo" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold"><i class="fa-solid fa-robot mr-1"></i>AI Zalo</button>
+      <button type="button" onclick="openAiZaloPreview()" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold"><i class="fa-solid fa-robot mr-1"></i>AI Zalo</button>
       <button type="button" onclick="logout()" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center" title="Đăng xuất"><i class="fa-solid fa-right-from-bracket text-xs"></i></button>
     </div>
   </header>
@@ -78,9 +89,10 @@
   <main class="flex-1 pb-20">
     <!-- TAB 1: BẢN ĐỒ TRUNG TÂM -->
     <section id="tab-map" class="relative">
-      <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 flex items-center gap-2">
-        <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm tên cửa hàng, SĐT, địa chỉ...">
-        <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách mới</button>
+      <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 flex items-center gap-1.5">
+        <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm cửa hàng, SĐT...">
+        <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i><span class="hidden sm:inline">Lưu bản đồ Offline</span></button>
+        <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách</button>
       </div>
       <div id="map"></div>
     </section>
@@ -91,7 +103,7 @@
     <!-- TAB 3: ĐƠN HÀNG & CÔNG NỢ -->
     <section id="tab-orders" class="hidden p-4 space-y-4"></section>
 
-    <!-- TAB 4: ĐỐI SOÁT & QUẢN TRỊ -->
+    <!-- TAB 4: ĐỐI SOÁT & QUẢN TRỊ DANH MỤC -->
     <section id="tab-admin" class="hidden p-4 space-y-4"></section>
   </main>
 
@@ -100,26 +112,46 @@
     <button type="button" onclick="switchTab('map')" id="nav-map" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-bold text-blue-600"><i class="fa-solid fa-map-location-dot text-base"></i>Bản đồ</button>
     <button type="button" onclick="switchTab('trips')" id="nav-trips" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-route text-base"></i>Chuyến & Xe</button>
     <button type="button" onclick="switchTab('orders')" id="nav-orders" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-receipt text-base"></i>Đơn hàng</button>
-    <button type="button" onclick="switchTab('admin')" id="nav-admin" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-scale-balanced text-base"></i>Đối soát & QT</button>
+    <button type="button" onclick="switchTab('admin')" id="nav-admin" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-sliders text-base"></i>Danh mục & ĐS</button>
   </nav>
 </div>
 
 <!-- MODAL ĐA NĂNG -->
 <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end md:items-center justify-center p-0 md:p-4">
-  <div id="modal-box" class="bg-white w-full md:max-w-xl rounded-t-3xl md:rounded-3xl max-h-[92vh] overflow-y-auto p-4 space-y-3"></div>
+  <div id="modal-box" class="bg-white w-full md:max-w-xl rounded-t-3xl md:rounded-3xl max-h-[94vh] overflow-y-auto p-4 space-y-3"></div>
 </div>
 
 <script type="module">
-import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit } from './services/database.js';
+import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice } from './services/database.js';
 import { normalizeAiZaloOrder } from './services/firebase.js';
+
+// Đăng ký Service Worker hỗ trợ Offline & Cache bản đồ
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
 let store = loadStore();
 let currentUser = null;
 let map = null;
 let markersLayer = null;
+let myLocationMarker = null;
 
 const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
 const todayISO = () => new Date().toISOString().slice(0, 10);
+
+function updateOnlineBadge() {
+  const b = document.getElementById('net-badge');
+  if (!b) return;
+  if (navigator.onLine) {
+    b.textContent = 'Online';
+    b.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+  } else {
+    b.textContent = 'Offline (GPS OK)';
+    b.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+  }
+}
+window.addEventListener('online', updateOnlineBadge);
+window.addEventListener('offline', updateOnlineBadge);
 
 window.handleLogin = () => {
   const u = document.getElementById('login-user').value.trim();
@@ -129,8 +161,9 @@ window.handleLogin = () => {
   currentUser = found;
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('main-app').classList.remove('hidden');
-  const roleNames = { admin: 'Quản trị viên', driver: 'Lái xe', warehouse: 'Thủ kho' };
+  const roleNames = { admin: 'Quản trị', driver: 'Lái xe', warehouse: 'Thủ kho' };
   document.getElementById('role-badge').textContent = `${roleNames[found.role]}: ${found.fullName}`;
+  updateOnlineBadge();
   initMap();
   refreshAll();
 };
@@ -165,7 +198,7 @@ function refreshAll() {
   store = loadStore();
   const active = getActiveTrip();
   document.getElementById('active-trip-banner').textContent = active
-    ? `Chuyến: ${active.tripCode} (${active.status === 'active' ? 'Đang giao' : active.status === 'loading' ? 'Đang nhận hàng' : 'Chờ đối soát'})`
+    ? `Chuyến: ${active.tripCode} (${active.status === 'active' ? 'Đang giao' : active.status === 'loading' ? 'Nhận hàng' : 'Chờ đối soát'})`
     : 'Chưa có chuyến đang hoạt động';
   renderMapMarkers();
   renderTripsTab();
@@ -174,16 +207,71 @@ function refreshAll() {
 }
 
 // ==========================================
-// 1. BẢN ĐỒ LEAFLET & KHÁCH HÀNG DÙNG CHUNG
+// 1. BẢN ĐỒ LEAFLET + LƯU ĐỆM OFFLINE + GPS
 // ==========================================
 function initMap() {
   if (map) return;
   map = L.map('map').setView([22.1580, 105.5925], 15);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap'
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 19
   }).addTo(map);
   markersLayer = L.layerGroup().addTo(map);
+
+  // Nút định vị nhanh vị trí xe hiện tại (GPS hoạt động cả khi Offline)
+  const locateBtn = L.control({ position: 'bottomright' });
+  locateBtn.onAdd = () => {
+    const div = L.DomUtil.create('div', 'leaflet-bar');
+    div.innerHTML = `<button type="button" title="Vị trí GPS của tôi" style="width:40px;height:40px;background:#fff;border:none;font-size:16px;color:#2563eb;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-location-crosshairs"></i></button>`;
+    div.onclick = (e) => {
+      e.stopPropagation();
+      centerToMyGPS();
+    };
+    return div;
+  };
+  locateBtn.addTo(map);
 }
+
+window.centerToMyGPS = () => {
+  if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS');
+  navigator.geolocation.getCurrentPosition(pos => {
+    const { latitude, longitude } = pos.coords;
+    map.setView([latitude, longitude], 16);
+    if (myLocationMarker) map.removeLayer(myLocationMarker);
+    myLocationMarker = L.circleMarker([latitude, longitude], {
+      radius: 8, color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.9
+    }).addTo(map).bindPopup('Vị trí GPS hiện tại của bạn').openPopup();
+  }, () => alert('Không lấy được GPS, hãy bật Định vị (Location) trên điện thoại'));
+};
+
+// Tải trước các mảnh bản đồ xung quanh vùng đang xem để dùng khi mất mạng
+window.precacheCurrentMapArea = async () => {
+  if (!navigator.onLine) return alert('Bạn đang Offline. Hãy bật mạng 1 lần để tải vùng bản đồ này về máy!');
+  if (!map || !('caches' in window)) return alert('Trình duyệt không hỗ trợ lưu bản đồ Offline.');
+  const center = map.getCenter();
+  const zooms = [14, 15, 16];
+  const urls = [];
+  zooms.forEach(z => {
+    const n = Math.pow(2, z);
+    const xTile = Math.floor((center.lng + 180) / 360 * n);
+    const latRad = center.lat * Math.PI / 180;
+    const yTile = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
+        urls.push(`https://tile.openstreetmap.org/${z}/${xTile + dx}/${yTile + dy}.png`);
+      }
+    }
+  });
+  const cache = await caches.open('sgddt-map-tiles-v1');
+  let okCount = 0;
+  await Promise.all(urls.map(async u => {
+    try {
+      const res = await fetch(u);
+      if (res.ok) { await cache.put(u, res); okCount++; }
+    } catch (_) {}
+  }));
+  alert(`Đã tải xong ${okCount} mảnh bản đồ quanh khu vực này vào bộ nhớ Offline! Khi đi vào vùng mất sóng, bản đồ và GPS vẫn hoạt động bình thường.`);
+};
 
 window.renderMapMarkers = () => {
   if (!markersLayer) return;
@@ -195,13 +283,13 @@ window.renderMapMarkers = () => {
     const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
     const totalDebt = custOrders.reduce((s, o) => s + (o.debtAmount || 0), 0);
     marker.bindPopup(`
-      <div style="min-width:210px;font-family:'Be Vietnam Pro',sans-serif">
-        <p style="font-weight:700;font-size:13px;margin:0 0 2px">${c.name}</p>
+      <div style="min-width:220px;font-family:'Be Vietnam Pro',sans-serif">
+        <p style="font-weight:700;font-size:14px;margin:0 0 2px">${c.name}</p>
         <p style="font-size:11px;color:#475569;margin:0 0 4px">${c.phone || 'Chưa có SĐT'} • ${c.address || ''}</p>
-        <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:600;margin:0 0 8px">Công nợ hiện tại: ${fmtVND(totalDebt)}</p>
+        <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:700;margin:0 0 8px">Công nợ: ${fmtVND(totalDebt)}</p>
         <div style="display:flex;gap:6px">
-          <button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:600;cursor:pointer">+ Lập đơn</button>
-          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:600;cursor:pointer">Lịch sử</button>
+          <button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer">+ Lập đơn</button>
+          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:600;cursor:pointer">Lịch sử</button>
         </div>
       </div>
     `);
@@ -213,7 +301,7 @@ window.openNewCustomerModal = () => {
   showModal(`
     <div class="flex items-center justify-between">
       <h3 class="font-bold text-sm text-slate-900">Thêm khách hàng mới trên tuyến</h3>
-      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-2.5 text-xs">
       <input id="nc-name" class="inp" placeholder="Tên cửa hàng / Tên nhận diện (*)">
@@ -223,9 +311,9 @@ window.openNewCustomerModal = () => {
         <input id="nc-lat" class="inp" value="${center.lat.toFixed(6)}" placeholder="Vĩ độ">
         <input id="nc-lng" class="inp" value="${center.lng.toFixed(6)}" placeholder="Kinh độ">
       </div>
-      <button type="button" onclick="getGPSForCustomer()" class="btn btn-soft w-full"><i class="fa-solid fa-crosshairs text-blue-600"></i>Lấy tọa độ GPS hiện tại của điện thoại</button>
+      <button type="button" onclick="getGPSForCustomer()" class="btn btn-soft w-full py-2.5"><i class="fa-solid fa-crosshairs text-blue-600"></i>Lấy tọa độ GPS vệ tinh (Chạy cả khi Offline)</button>
       <input id="nc-note" class="inp" placeholder="Ghi chú giao hàng">
-      <button type="button" onclick="saveNewCustomer()" class="btn btn-primary w-full py-2.5">Lưu khách hàng & Lập đơn ngay</button>
+      <button type="button" onclick="saveNewCustomer()" class="btn btn-primary w-full py-3">Lưu khách hàng & Lập đơn ngay</button>
     </div>
   `);
 };
@@ -235,7 +323,8 @@ window.getGPSForCustomer = () => {
   navigator.geolocation.getCurrentPosition(pos => {
     document.getElementById('nc-lat').value = pos.coords.latitude.toFixed(6);
     document.getElementById('nc-lng').value = pos.coords.longitude.toFixed(6);
-  }, () => alert('Không lấy được GPS, vui lòng bật vị trí trên điện thoại'));
+    alert(`Đã bắt được tọa độ GPS chính xác (±${Math.round(pos.coords.accuracy)}m)`);
+  }, () => alert('Không lấy được GPS, vui lòng bật vị trí trên điện thoại'), { enableHighAccuracy: true });
 };
 
 window.saveNewCustomer = () => {
@@ -272,7 +361,7 @@ window.openCustomerDetail = (customerId) => {
         <h3 class="font-bold text-sm text-slate-900">${c.name}</h3>
         <p class="text-[11px] text-slate-500">${c.phone || ''} • ${c.address || ''}</p>
       </div>
-      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-center justify-between text-xs">
       <span class="font-semibold text-amber-900">Tổng công nợ khách hàng:</span>
@@ -285,12 +374,12 @@ window.openCustomerDetail = (customerId) => {
             <span>Đơn ${o.orderId.slice(-5).toUpperCase()} (${o.createdAt.slice(0, 10)})</span>
             <span class="text-blue-700">Giao: ${fmtVND(o.deliveredTotal)}</span>
           </div>
-          <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: giao ${i.quantityDelivered}/${i.quantityOrdered}`).join(', ')}</p>
-          <p class="text-[11px] text-slate-500">Tiền mặt: ${fmtVND(o.cashPaid)} • CK: ${fmtVND(o.transferPaid)} • Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b> ${o.oldDebtCollected ? `• Thu nợ cũ: <b class="text-emerald-600">${fmtVND(o.oldDebtCollected)}</b>` : ''}</p>
+          <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: giao <b>${i.quantityDelivered}</b>/${i.quantityOrdered} ${i.unitSnapshot}`).join(', ')}</p>
+          <p class="text-[11px] text-slate-500">TM: ${fmtVND(o.cashPaid)} • CK: ${fmtVND(o.transferPaid)} • Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b> ${o.oldDebtCollected ? `• Thu nợ cũ: <b class="text-emerald-600">${fmtVND(o.oldDebtCollected)}</b>` : ''}</p>
         </div>
       `).join('') : '<p class="text-xs text-slate-400 text-center py-4">Chưa có lịch sử giao dịch</p>'}
     </div>
-    <button onclick="openOrderForm('${c.customerId}')" class="btn btn-primary w-full">+ Lập đơn mới cho khách này</button>
+    <button onclick="openOrderForm('${c.customerId}')" class="btn btn-primary w-full py-2.5">+ Lập đơn mới cho khách này</button>
   `);
 };
 
@@ -340,14 +429,14 @@ function renderTripsTab() {
 
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe (Tự động cập nhật):</p>
-            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">+ Xuất kho / Bổ sung</button>
+            <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe:</p>
+            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">+ Xuất kho / Bổ sung</button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-[11px] border-collapse">
               <thead>
                 <tr class="bg-slate-100 text-slate-600">
-                  <th class="p-1.5 text-left">Mặt hàng</th>
+                  <th class="p-1.5 text-left">Mặt hàng (ĐVT)</th>
                   <th class="p-1.5 text-center">Xuất+BS</th>
                   <th class="p-1.5 text-center">Đã giao</th>
                   <th class="p-1.5 text-center font-bold text-blue-700">Còn trên xe</th>
@@ -356,10 +445,10 @@ function renderTripsTab() {
               <tbody>
                 ${stock.map(s => `
                   <tr class="border-t border-slate-100">
-                    <td class="p-1.5 font-medium">${s.name}</td>
+                    <td class="p-1.5 font-medium">${s.name} <span class="text-slate-400">(${s.unit})</span></td>
                     <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
                     <td class="p-1.5 text-center text-emerald-700 font-semibold">${s.delivered}</td>
-                    <td class="p-1.5 text-center font-bold ${s.expectedOnTruck < 0 ? 'text-rose-600' : 'text-blue-700'}">${s.expectedOnTruck}</td>
+                    <td class="p-1.5 text-center font-bold ${s.expectedOnTruck < 0 ? 'text-rose-600' : 'text-blue-700'}">${s.expectedOnTruck} ${s.unit}</td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -368,10 +457,10 @@ function renderTripsTab() {
         </div>
 
         <div class="grid grid-cols-2 gap-2 pt-1">
-          ${active.status === 'loading' ? `<button onclick="startTrip('${active.tripId}')" class="btn btn-emerald col-span-2"><i class="fa-solid fa-play"></i>Xác nhận nhận đủ hàng & Bắt đầu giao</button>` : ''}
+          ${active.status === 'loading' ? `<button onclick="startTrip('${active.tripId}')" class="btn btn-emerald col-span-2 py-2.5"><i class="fa-solid fa-play"></i>Xác nhận nhận đủ hàng & Bắt đầu giao</button>` : ''}
           ${active.status === 'active' ? `
-            <button onclick="switchTab('map')" class="btn btn-primary"><i class="fa-solid fa-map"></i>Mở bản đồ giao hàng</button>
-            <button onclick="requestReconcile('${active.tripId}')" class="btn btn-amber"><i class="fa-solid fa-flag-checkered"></i>Kết thúc & Đối soát</button>
+            <button onclick="switchTab('map')" class="btn btn-primary py-2.5"><i class="fa-solid fa-map"></i>Mở bản đồ giao hàng</button>
+            <button onclick="requestReconcile('${active.tripId}')" class="btn btn-amber py-2.5"><i class="fa-solid fa-flag-checkered"></i>Kết thúc & Đối soát</button>
           ` : ''}
         </div>
       </div>
@@ -403,23 +492,27 @@ window.createTrip = () => {
 
 window.openLoadWarehouseModal = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
-  const typeLabel = trip.status === 'loading' ? 'Xuất kho đầu chuyến (load)' : 'Bổ sung hàng giữa chuyến (restock)';
+  const typeLabel = trip.status === 'loading' ? 'Xuất kho đầu chuyến' : 'Bổ sung hàng giữa chuyến';
   showModal(`
     <div class="flex items-center justify-between">
       <h3 class="font-bold text-sm text-slate-900">${typeLabel} • ${trip.tripCode}</h3>
-      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-2 text-xs">
       ${store.products.filter(p => p.active).map(p => `
-        <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
+        <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200">
           <div>
             <p class="font-bold text-slate-800">${p.name}</p>
-            <p class="text-[11px] text-slate-500">ĐVT: ${p.unit}</p>
+            <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 mt-0.5">ĐVT: ${p.unit}</span>
           </div>
-          <input type="number" min="0" value="0" id="ld-${p.productId}" class="inp !w-24 text-center font-bold">
+          <div class="flex items-center gap-1.5">
+            <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', -1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-slate-200 text-slate-700">-</button>
+            <input type="number" min="0" value="0" id="ld-${p.productId}" class="inp !w-20 !h-11 text-center font-extrabold text-base">
+            <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', 1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-blue-600 text-white">+</button>
+          </div>
         </div>
       `).join('')}
-      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-primary w-full py-2.5">Xác nhận ghi vào sổ kho xe</button>
+      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-primary w-full py-3 mt-1">Xác nhận ghi vào sổ kho xe</button>
     </div>
   `);
 };
@@ -463,7 +556,47 @@ window.requestReconcile = (tripId) => {
 };
 
 // ==========================================
-// 3. LẬP ĐƠN / SỬA ĐƠN THOẢI MÁI & THU NỢ CŨ
+// 3. BỘ ĐIỀU KHIỂN CHẠM 1 LẦN + NHẤN GIỮ AUTO TĂNG/GIẢM
+// ==========================================
+let holdTimer = null;
+let holdInterval = null;
+
+function applyStep(inputId, delta, syncTargetId = null) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const oldVal = Math.max(0, Number(inp.value) || 0);
+  const nextVal = Math.max(0, oldVal + delta);
+  inp.value = nextVal;
+
+  // Nếu đang tăng/giảm SL Đặt và SL Thực giao đang khớp theo SL Đặt thì tự động đồng bộ theo cho nhanh
+  if (syncTargetId) {
+    const targetInp = document.getElementById(syncTargetId);
+    if (targetInp && Number(targetInp.value) === oldVal) {
+      targetInp.value = nextVal;
+    }
+  }
+  if (typeof window.recalcOrderModal === 'function') window.recalcOrderModal();
+}
+
+window.startHoldStep = (inputId, delta, syncTargetId = null) => {
+  stopHoldStep();
+  applyStep(inputId, delta, syncTargetId); // Chạm 1 lần nhảy ngay 1 đơn vị
+  holdTimer = setTimeout(() => {
+    holdInterval = setInterval(() => {
+      applyStep(inputId, delta, syncTargetId); // Nhấn giữ tự động nhảy liên tục
+    }, 95);
+  }, 350);
+};
+
+window.stopHoldStep = () => {
+  clearTimeout(holdTimer);
+  clearInterval(holdInterval);
+  holdTimer = null;
+  holdInterval = null;
+};
+
+// ==========================================
+// 4. LẬP ĐƠN / SỬA ĐƠN (HIỂN THỊ ĐVT + GIÁ RIÊNG + NÚT TO)
 // ==========================================
 window.openOrderForm = (customerId, editOrderId = null) => {
   const active = getActiveTrip();
@@ -472,34 +605,79 @@ window.openOrderForm = (customerId, editOrderId = null) => {
   const existing = editOrderId ? store.orders.find(o => o.orderId === editOrderId) : null;
 
   showModal(`
-    <div class="flex items-center justify-between">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
       <div>
         <span class="text-[10px] font-bold text-blue-600 uppercase">${existing ? 'Chỉnh sửa đơn đã giao' : 'Lập đơn & Xác nhận giao'}</span>
-        <h3 class="font-bold text-sm text-slate-900">${cust.name}</h3>
+        <h3 class="font-bold text-base text-slate-900">${cust.name}</h3>
       </div>
-      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+      <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <div class="space-y-2.5 text-xs">
-      <div class="space-y-2 max-h-60 overflow-y-auto">
+
+    <div class="space-y-3 text-xs">
+      <div class="flex items-center justify-between bg-blue-50/70 px-3 py-1.5 rounded-xl text-[11px] text-blue-800">
+        <span><i class="fa-solid fa-hand-pointer mr-1"></i>Chạm <b>+/-</b> tăng giảm 1, <b>nhấn giữ</b> để tự tăng nhanh</span>
+      </div>
+
+      <div class="space-y-2.5 max-h-[44vh] overflow-y-auto pr-0.5">
         ${store.products.filter(p => p.active).map(p => {
           const oldItem = existing?.items?.find(i => i.productId === p.productId);
+          const eff = getEffectivePrice(store, customerId, p.productId);
           const qOrd = oldItem ? oldItem.quantityOrdered : 0;
           const qDel = oldItem ? oldItem.quantityDelivered : 0;
-          const price = oldItem ? oldItem.unitPrice : p.basePrice;
+          const price = oldItem ? oldItem.unitPrice : eff.price;
+          const unitLabel = oldItem ? oldItem.unitSnapshot : p.unit;
           return `
-            <div class="card p-2.5 space-y-1.5">
-              <div class="flex justify-between items-center">
-                <span class="font-bold text-slate-800">${p.name} (${p.unit})</span>
-                <span class="text-blue-700 font-semibold">${fmtVND(price)}</span>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
+            <div class="card p-3 space-y-2.5 border-slate-200">
+              <div class="flex justify-between items-start gap-2">
                 <div>
-                  <label class="text-[10px] text-slate-500">SL Đặt</label>
-                  <input type="number" min="0" value="${qOrd}" oninput="recalcOrderModal()" id="ord-q-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${p.unit}" class="inp !py-1 text-center font-bold">
+                  <span class="font-bold text-sm text-slate-900">${p.name}</span>
+                  <span class="ml-1.5 inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">ĐVT: ${unitLabel}</span>
                 </div>
+                <div class="text-right shrink-0">
+                  <span class="text-blue-700 font-bold text-sm">${fmtVND(price)}</span>
+                  <span class="block text-[10px] text-slate-400">/${unitLabel} ${eff.isCustom && !oldItem ? '<b class="text-amber-600">(Giá riêng)</b>' : ''}</span>
+                </div>
+              </div>
+
+              <!-- Dòng 1: Số lượng đặt -->
+              <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-xl">
                 <div>
-                  <label class="text-[10px] text-emerald-700 font-semibold">SL Thực giao</label>
-                  <input type="number" min="0" value="${qDel}" oninput="recalcOrderModal()" id="del-q-${p.productId}" class="inp !py-1 text-center font-bold border-emerald-300 bg-emerald-50/40">
+                  <span class="font-semibold text-slate-700">SL Đặt</span>
+                  <span class="text-[11px] text-slate-500 ml-1">(${unitLabel})</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button"
+                    onpointerdown="startHoldStep('ord-q-${p.productId}', -1, 'del-q-${p.productId}')"
+                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                    class="step-btn bg-slate-200 text-slate-800 hover:bg-slate-300">-</button>
+                  <input type="number" min="0" value="${qOrd}" oninput="recalcOrderModal()"
+                    id="ord-q-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${unitLabel}"
+                    class="inp !w-16 !h-11 text-center font-extrabold text-base bg-white">
+                  <button type="button"
+                    onpointerdown="startHoldStep('ord-q-${p.productId}', 1, 'del-q-${p.productId}')"
+                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                    class="step-btn bg-blue-600 text-white hover:bg-blue-700">+</button>
+                </div>
+              </div>
+
+              <!-- Dòng 2: Số lượng thực giao -->
+              <div class="flex items-center justify-between bg-emerald-50/70 border border-emerald-200/70 px-2.5 py-1.5 rounded-xl">
+                <div>
+                  <span class="font-bold text-emerald-800">Thực giao</span>
+                  <span class="text-[11px] text-emerald-700 ml-1">(${unitLabel})</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button"
+                    onpointerdown="startHoldStep('del-q-${p.productId}', -1)"
+                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                    class="step-btn bg-emerald-200/80 text-emerald-900">-</button>
+                  <input type="number" min="0" value="${qDel}" oninput="recalcOrderModal()"
+                    id="del-q-${p.productId}"
+                    class="inp !w-16 !h-11 text-center font-extrabold text-base border-emerald-400 bg-white text-emerald-900">
+                  <button type="button"
+                    onpointerdown="startHoldStep('del-q-${p.productId}', 1)"
+                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                    class="step-btn bg-emerald-600 text-white">+</button>
                 </div>
               </div>
             </div>
@@ -507,28 +685,28 @@ window.openOrderForm = (customerId, editOrderId = null) => {
         }).join('')}
       </div>
 
-      <div class="bg-slate-100 rounded-xl p-2.5 space-y-1.5">
-        <div class="flex justify-between font-bold text-slate-800">
+      <div class="bg-slate-100 rounded-xl p-3 space-y-2">
+        <div class="flex justify-between items-center font-bold text-slate-800">
           <span>Tiền hàng thực giao (Đơn này):</span>
-          <span id="ord-total-display" class="text-blue-700 text-sm">0 đ</span>
+          <span id="ord-total-display" class="text-blue-700 text-base">0 đ</span>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="text-[10px] font-semibold text-slate-600">Khách trả tiền mặt (đơn này)</label>
-            <input type="number" min="0" value="${existing ? existing.cashPaid : 0}" oninput="recalcOrderModal()" id="pay-cash" class="inp !py-1 font-bold">
+            <label class="text-[10px] font-semibold text-slate-600">Khách trả tiền mặt</label>
+            <input type="number" min="0" value="${existing ? existing.cashPaid : 0}" oninput="recalcOrderModal()" id="pay-cash" class="inp !py-1.5 font-bold text-sm">
           </div>
           <div>
-            <label class="text-[10px] font-semibold text-slate-600">Khách chuyển khoản (đơn này)</label>
-            <input type="number" min="0" value="${existing ? existing.transferPaid : 0}" oninput="recalcOrderModal()" id="pay-bank" class="inp !py-1 font-bold">
+            <label class="text-[10px] font-semibold text-slate-600">Khách chuyển khoản</label>
+            <input type="number" min="0" value="${existing ? existing.transferPaid : 0}" oninput="recalcOrderModal()" id="pay-bank" class="inp !py-1.5 font-bold text-sm">
           </div>
         </div>
-        <div class="flex justify-between text-[11px]">
+        <div class="flex justify-between text-xs pt-0.5">
           <span class="text-slate-600">Công nợ phát sinh đơn này:</span>
-          <span id="ord-debt-display" class="font-bold text-rose-600">0 đ</span>
+          <span id="ord-debt-display" class="font-bold text-rose-600 text-sm">0 đ</span>
         </div>
       </div>
 
-      <!-- MỤC THU NỢ CŨ TÁCH BIỆT (Nghiệp vụ 7) -->
+      <!-- MỤC THU NỢ CŨ TÁCH BIỆT -->
       <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
         <p class="text-[11px] font-bold text-emerald-900"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Thu tiền nợ cũ của khách (nếu có)</p>
         <div class="grid grid-cols-2 gap-2">
@@ -544,7 +722,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
       </div>
 
       <input id="ord-note" class="inp" value="${existing ? existing.note : ''}" placeholder="Ghi chú đơn hàng...">
-      <button type="button" onclick="saveOrder('${cust.customerId}', '${editOrderId || ''}')" class="btn btn-primary w-full py-2.5">Lưu giao dịch & Tự cập nhật tồn kho</button>
+      <button type="button" onclick="saveOrder('${cust.customerId}', '${editOrderId || ''}')" class="btn btn-primary w-full py-3.5 text-sm shadow-md">Lưu giao dịch & Tự cập nhật tồn kho</button>
     </div>
   `);
   recalcOrderModal();
@@ -632,7 +810,7 @@ function renderOrdersTab() {
   el.innerHTML = `
     <div class="flex items-center justify-between">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Danh sách đơn hàng (${store.orders.length})</h3>
-      <span class="text-[11px] text-slate-500">Chạm "Sửa đơn" để điều chỉnh số lượng/tiền</span>
+      <span class="text-[11px] text-slate-500">Chạm "Sửa đơn" để điều chỉnh</span>
     </div>
     <div class="space-y-2.5">
       ${store.orders.length ? store.orders.map(o => {
@@ -643,7 +821,7 @@ function renderOrdersTab() {
               <span class="font-bold text-slate-900">${cust?.name || 'Khách lẻ'}</span>
               <button onclick="openOrderForm('${o.customerId}', '${o.orderId}')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold text-[11px]"><i class="fa-solid fa-pen mr-1"></i>Sửa đơn</button>
             </div>
-            <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b>/${i.quantityOrdered} ${i.unitSnapshot}`).join(' • ')}</p>
+            <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b>/${i.quantityOrdered} <span class="text-slate-400">${i.unitSnapshot}</span>`).join(' • ')}</p>
             <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] pt-1 border-t border-slate-100">
               <span>Tiền hàng: <b class="text-blue-700">${fmtVND(o.deliveredTotal)}</b></span>
               <span>TM: <b>${fmtVND(o.cashPaid)}</b></span>
@@ -659,11 +837,49 @@ function renderOrdersTab() {
 }
 
 // ==========================================
-// 4. ĐỐI SOÁT CUỐI CHUYẾN & XUẤT EXCEL
+// 5. QUẢN TRỊ DANH MỤC SẢN PHẨM, ĐVT, GIÁ RIÊNG & ĐỐI SOÁT
 // ==========================================
 function renderAdminTab() {
   const el = document.getElementById('tab-admin');
+  const isAdmin = currentUser?.role === 'admin';
   const trip = store.trips[0];
+
+  // Khối 1: Thiết lập Danh mục Sản phẩm & Đơn vị tính (Admin Setup)
+  let catalogHtml = `
+    <div class="card p-3.5 space-y-3 border-blue-200">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-bold uppercase text-blue-800"><i class="fa-solid fa-boxes-stacked mr-1.5"></i>Danh mục Mặt hàng & Đơn vị tính</h3>
+          <p class="text-[11px] text-slate-500">Admin khai báo hàng hóa, ĐVT chuẩn và giá niêm yết</p>
+        </div>
+        ${isAdmin ? `
+          <div class="flex gap-1.5">
+            <button onclick="openUnitManagerModal()" class="btn btn-soft !py-1.5 !px-2.5 !text-[11px]">+ ĐVT</button>
+            <button onclick="openProductModal()" class="btn btn-primary !py-1.5 !px-2.5 !text-[11px]">+ Mặt hàng</button>
+          </div>
+        ` : '<span class="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-1 rounded">Chỉ Admin sửa</span>'}
+      </div>
+
+      <div class="divide-y divide-slate-100">
+        ${store.products.map(p => `
+          <div class="py-2 flex items-center justify-between gap-2 text-xs ${p.active ? '' : 'opacity-50'}">
+            <div>
+              <p class="font-bold text-slate-800">${p.name} <span class="text-[10px] font-normal text-slate-400">[${p.sku || p.productId}]</span></p>
+              <p class="text-[11px] text-slate-500">ĐVT: <b class="text-slate-700">${p.unit}</b> • Giá gốc: <b class="text-blue-700">${fmtVND(p.basePrice)}</b>/${p.unit}</p>
+            </div>
+            ${isAdmin ? `
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openCustomPriceModal('${p.productId}')" title="Thiết lập giá riêng theo khách" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Giá riêng</button>
+                <button onclick="openProductModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">Sửa</button>
+              </div>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  // Khối 2: Đối soát chuyến cuối ngày & Xuất Excel
   let recHtml = '';
   if (trip) {
     const stock = calcVehicleStock(store, trip.tripId);
@@ -680,17 +896,17 @@ function renderAdminTab() {
           <button onclick="exportExcelReport('${trip.tripId}')" class="btn btn-emerald !py-1.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel</button>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs">
-          <div class="bg-blue-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tổng doanh thu hàng giao</p><p class="font-bold text-blue-700 text-sm">${fmtVND(totalSales)}</p></div>
-          <div class="bg-emerald-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tổng tiền mặt phải nộp (gồm nợ cũ)</p><p class="font-bold text-emerald-700 text-sm">${fmtVND(totalCash)}</p></div>
-          <div class="bg-indigo-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tổng chuyển khoản (gồm nợ cũ)</p><p class="font-bold text-indigo-700 text-sm">${fmtVND(totalBank)}</p></div>
-          <div class="bg-rose-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Công nợ phát sinh trong chuyến</p><p class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</p></div>
+          <div class="bg-blue-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Doanh thu hàng đã giao</p><p class="font-bold text-blue-700 text-sm">${fmtVND(totalSales)}</p></div>
+          <div class="bg-emerald-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Tiền mặt nộp về (gồm nợ cũ)</p><p class="font-bold text-emerald-700 text-sm">${fmtVND(totalCash)}</p></div>
+          <div class="bg-indigo-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Chuyển khoản (gồm nợ cũ)</p><p class="font-bold text-indigo-700 text-sm">${fmtVND(totalBank)}</p></div>
+          <div class="bg-rose-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Công nợ phát sinh mới</p><p class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</p></div>
         </div>
         <table class="w-full text-[11px] border-collapse">
-          <thead><tr class="bg-slate-100"><th class="p-1.5 text-left">Mặt hàng</th><th class="p-1.5 text-center">Xuất kho</th><th class="p-1.5 text-center">Đã giao</th><th class="p-1.5 text-center">Tồn sổ</th><th class="p-1.5 text-center">Thực tế đếm</th></tr></thead>
+          <thead><tr class="bg-slate-100"><th class="p-1.5 text-left">Mặt hàng (ĐVT)</th><th class="p-1.5 text-center">Xuất kho</th><th class="p-1.5 text-center">Đã giao</th><th class="p-1.5 text-center">Tồn sổ</th><th class="p-1.5 text-center">Thực tế đếm</th></tr></thead>
           <tbody>
             ${stock.map(s => `
               <tr class="border-t border-slate-100">
-                <td class="p-1.5 font-medium">${s.name}</td>
+                <td class="p-1.5 font-medium">${s.name} (${s.unit})</td>
                 <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
                 <td class="p-1.5 text-center">${s.delivered}</td>
                 <td class="p-1.5 text-center font-bold text-blue-700">${s.expectedOnTruck}</td>
@@ -699,20 +915,152 @@ function renderAdminTab() {
             `).join('')}
           </tbody>
         </table>
-        <p class="text-[11px] text-slate-500 italic">* Bàn giao tiền mặt thực hiện thủ công ngoài sổ; hệ thống đối chiếu số lượng tồn thực tế khớp với lượng xuất kho.</p>
       </div>
     `;
   }
 
-  el.innerHTML = recHtml + `
+  el.innerHTML = catalogHtml + recHtml + `
     <div class="card p-3.5 space-y-2">
       <h3 class="text-xs font-bold uppercase text-slate-700">Nhật ký thao tác hệ thống (${store.auditLogs.length})</h3>
-      <div class="space-y-1 max-h-48 overflow-y-auto text-[11px] text-slate-600">
+      <div class="space-y-1 max-h-44 overflow-y-auto text-[11px] text-slate-600">
         ${store.auditLogs.slice(0, 15).map(l => `<p>• [${l.createdAt.slice(11, 19)}] <b>${l.action}</b> (${l.objectType}: ${l.objectId})</p>`).join('') || '<p class="text-slate-400">Chưa có nhật ký</p>'}
       </div>
     </div>
   `;
 }
+
+// Modal Quản lý Đơn vị tính
+window.openUnitManagerModal = () => {
+  showModal(`
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm text-slate-900">Danh mục Đơn vị tính (ĐVT)</h3>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+      ${store.units.map(u => `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-semibold text-slate-700">${u}</span>`).join('')}
+    </div>
+    <div class="flex gap-2">
+      <input id="new-unit-inp" class="inp" placeholder="Nhập ĐVT mới (VD: Can, Phuy, Kg...)">
+      <button onclick="addNewUnit()" class="btn btn-primary shrink-0">Thêm</button>
+    </div>
+  `);
+};
+
+window.addNewUnit = () => {
+  const val = document.getElementById('new-unit-inp').value.trim();
+  if (!val) return;
+  if (!store.units.includes(val)) {
+    store.units.push(val);
+    saveStore(store);
+  }
+  openUnitManagerModal();
+};
+
+// Modal Thêm / Sửa Sản phẩm
+window.openProductModal = (productId = null) => {
+  const p = productId ? store.products.find(x => x.productId === productId) : null;
+  showModal(`
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm text-slate-900">${p ? 'Cập nhật mặt hàng' : 'Thêm mặt hàng mới'}</h3>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2.5 text-xs">
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Mã hàng</label>
+          <input id="pr-sku" class="inp" value="${p ? (p.sku || '') : ''}" placeholder="VD: NC20">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên mặt hàng (*)</label>
+          <input id="pr-name" class="inp" value="${p ? p.name : ''}" placeholder="VD: Nước tinh khiết 20L">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Đơn vị tính (*)</label>
+          <select id="pr-unit" class="inp">
+            ${store.units.map(u => `<option value="${u}" ${p?.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Giá bán mặc định (VND)</label>
+          <input type="number" min="0" step="500" id="pr-price" class="inp font-bold" value="${p ? p.basePrice : 0}">
+        </div>
+      </div>
+      <label class="flex items-center gap-2 pt-1">
+        <input type="checkbox" id="pr-active" ${!p || p.active ? 'checked' : ''}>
+        <span>Đang kinh doanh (Hiển thị trên màn hình lập đơn)</span>
+      </label>
+      <button onclick="saveProduct('${productId || ''}')" class="btn btn-primary w-full py-3">Lưu thông tin mặt hàng</button>
+    </div>
+  `);
+};
+
+window.saveProduct = (productId) => {
+  const name = document.getElementById('pr-name').value.trim();
+  if (!name) return alert('Vui lòng nhập tên mặt hàng');
+  const sku = document.getElementById('pr-sku').value.trim();
+  const unit = document.getElementById('pr-unit').value;
+  const basePrice = Math.round(Number(document.getElementById('pr-price').value || 0));
+  const active = document.getElementById('pr-active').checked;
+
+  if (productId) {
+    const idx = store.products.findIndex(x => x.productId === productId);
+    const old = structuredClone(store.products[idx]);
+    store.products[idx] = { ...store.products[idx], sku, name, unit, basePrice, active };
+    appendAudit(store, currentUser.userId, 'UPDATE_PRODUCT', 'PRODUCTS', productId, old, store.products[idx]);
+  } else {
+    const prod = { productId: uid('p'), sku, name, unit, basePrice, active };
+    store.products.push(prod);
+    appendAudit(store, currentUser.userId, 'CREATE_PRODUCT', 'PRODUCTS', prod.productId, null, prod);
+  }
+  saveStore(store);
+  closeModal();
+  refreshAll();
+};
+
+// Modal Giá riêng theo Khách hàng
+window.openCustomPriceModal = (productId) => {
+  const p = store.products.find(x => x.productId === productId);
+  showModal(`
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="font-bold text-sm text-slate-900">Bảng giá riêng: ${p.name}</h3>
+        <p class="text-[11px] text-slate-500">Giá mặc định: <b>${fmtVND(p.basePrice)}</b>/${p.unit} (Để trống nếu dùng giá gốc)</p>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2 max-h-72 overflow-y-auto text-xs">
+      ${store.customers.filter(c => c.active).map(c => {
+        const cp = store.customerPrices.find(x => x.customerId === c.customerId && x.productId === productId);
+        return `
+          <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
+            <span class="font-semibold text-slate-800">${c.name}</span>
+            <input type="number" min="0" step="500" id="cp-${c.customerId}" value="${cp ? cp.customPrice : ''}" placeholder="${p.basePrice}" class="inp !w-28 text-right font-bold bg-white">
+          </div>
+        `;
+      }).join('')}
+    </div>
+    <button onclick="saveCustomPrices('${productId}')" class="btn btn-primary w-full py-2.5">Lưu bảng giá riêng</button>
+  `);
+};
+
+window.saveCustomPrices = (productId) => {
+  store.customerPrices = store.customerPrices.filter(x => x.productId !== productId);
+  store.customers.filter(c => c.active).forEach(c => {
+    const raw = document.getElementById('cp-' + c.customerId)?.value;
+    if (raw !== '' && raw !== null && !isNaN(Number(raw))) {
+      store.customerPrices.push({
+        customerId: c.customerId,
+        productId,
+        customPrice: Math.round(Number(raw))
+      });
+    }
+  });
+  saveStore(store);
+  closeModal();
+  refreshAll();
+};
 
 window.exportExcelReport = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
@@ -737,18 +1085,15 @@ window.exportExcelReport = (tripId) => {
   XLSX.writeFile(wb, `Bao_cao_${trip?.tripCode || 'giao_hang'}.xlsx`);
 };
 
-// ==========================================
-// 5. CỔNG CHỜ AI ĐỌC ĐƠN ZALO & ĐỀ XUẤT CHUYẾN
-// ==========================================
 window.openAiZaloPreview = () => {
   showModal(`
     <div class="flex items-center justify-between">
       <h3 class="font-bold text-sm text-indigo-800"><i class="fa-solid fa-robot mr-1.5"></i>Module mở rộng: AI đọc đơn từ Zalo</h3>
-      <button onclick="closeModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <p class="text-xs text-slate-600 leading-relaxed">Kiến trúc dữ liệu đã sẵn sàng tiếp nhận đơn từ ảnh chụp màn hình hoặc tin nhắn Zalo của khách để tự động nhận diện cửa hàng, mặt hàng và đề xuất ghép vào chuyến giao đang hoạt động.</p>
-    <textarea id="ai-zalo-sample" rows="3" class="inp text-xs" placeholder="Dán thử tin nhắn khách đặt hàng qua Zalo (VD: Tạp hóa Cô Lan lấy 10 bình nước 20L và 3 thùng 500ml sáng nay nhé)"></textarea>
-    <button onclick="simulateAiZaloParse()" class="btn btn-primary w-full">Chạy thử bộ phân tích & đề xuất chuyến</button>
+    <p class="text-xs text-slate-600 leading-relaxed">Kiến trúc dữ liệu đã sẵn sàng tiếp nhận đơn từ ảnh chụp màn hình hoặc tin nhắn Zalo của khách để tự động nhận diện cửa hàng, mặt hàng, đơn vị tính và đề xuất ghép vào chuyến giao đang hoạt động.</p>
+    <textarea id="ai-zalo-sample" rows="3" class="inp text-xs" placeholder="Dán thử tin nhắn khách đặt hàng qua Zalo..."></textarea>
+    <button onclick="simulateAiZaloParse()" class="btn btn-primary w-full py-2.5">Chạy thử bộ phân tích & đề xuất chuyến</button>
   `);
 };
 
