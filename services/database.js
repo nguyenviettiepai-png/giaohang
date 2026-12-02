@@ -2,14 +2,14 @@
 const DB_KEY = 'sgddt_v1_store';
 
 const DEFAULT_DATA = {
-settings: {
+  settings: {
     geminiApiKey: '',
     firebaseDbUrl: 'https://giaohang-1fe6a-default-rtdb.asia-southeast1.firebasedatabase.app'
   },
   users: [
-    { userId: 'u-admin', fullName: 'Nguyễn Viết Tiệp', username: 'admin', password: '123', role: 'admin', phone: '0988000111', active: true },
-    { userId: 'u-drv1', fullName: 'Lái xe Hùng', username: 'hung', password: '123', role: 'driver', phone: '0988000222', active: true },
-    { userId: 'u-wh1', fullName: 'Thủ kho Mai', username: 'mai', password: '123', role: 'warehouse', phone: '0988000333', active: true }
+    { userId: 'u-admin', fullName: 'Nguyễn Viết Tiệp', username: 'admin', password: '123', role: 'admin', phone: '0988000111', plateNumber: '20C-999.99', vehicleName: 'Xe điều phối', routeColor: '#7c3aed', active: true },
+    { userId: 'u-drv1', fullName: 'Lái xe Hùng', username: 'hung', password: '123', role: 'driver', phone: '0988000222', plateNumber: '20C-123.45', vehicleName: 'Xe tải 1.5 tấn', routeColor: '#dc2626', active: true },
+    { userId: 'u-wh1', fullName: 'Thủ kho Mai', username: 'mai', password: '123', role: 'warehouse', phone: '0988000333', plateNumber: '', vehicleName: '', routeColor: '#0891b2', active: true }
   ],
   vehicles: [
     { vehicleId: 'v-01', plateNumber: '20C-123.45', vehicleName: 'Xe tải 1.5 tấn', maxWeightKg: 1500, active: true, note: 'Tuyến trung tâm' },
@@ -28,13 +28,12 @@ settings: {
   ],
   customerPrices: [],
   customers: [
-    { customerId: 'c-01', displayName: 'Cô Lan', name: 'Tạp hóa Cô Lan', phone: '0912345678', address: 'Tổ 5, Thị trấn Chợ Đồn', latitude: 22.1568, longitude: 105.5912, photo: '', note: 'Nhận hàng buổi sáng', createdBy: 'admin', active: true },
-    { customerId: 'c-02', displayName: 'Bình Minh', name: 'Quán ăn Bình Minh', phone: '0987654321', address: 'Ngã ba Bằng Lũng, Chợ Đồn', latitude: 22.1595, longitude: 105.5945, photo: '', note: 'Thường lấy 10 bình/lần', createdBy: 'admin', active: true }
+    { customerId: 'c-01', displayName: 'Cô Lan', name: 'Tạp hóa Cô Lan', phone: '0912345678', address: 'Tổ 5, Thị trấn Chợ Đồn', latitude: 22.1568, longitude: 105.5912, photo: '', pinColor: '', note: 'Nhận hàng buổi sáng', createdBy: 'admin', active: true },
+    { customerId: 'c-02', displayName: 'Bình Minh', name: 'Quán ăn Bình Minh', phone: '0987654321', address: 'Ngã ba Bằng Lũng, Chợ Đồn', latitude: 22.1595, longitude: 105.5945, photo: '', pinColor: '', note: 'Thường lấy 10 bình/lần', createdBy: 'admin', active: true }
   ],
-  trips: [],
-  orders: [], // status: 'pending' (Chờ giao - Đỏ) | 'delivered' (Đã giao - Xanh) | 'cancelled'
+  trips: [], // plannedStops: [{ customerId, seq, status: 'pending' | 'delivered', isAdHoc: false }]
+  orders: [],
   inventoryMovements: [],
-  aiDraftOrders: [],
   auditLogs: [],
   driverLocations: {}
 };
@@ -48,13 +47,23 @@ export function loadStore() {
     }
     const parsed = JSON.parse(raw);
     const customers = Array.isArray(parsed.customers)
-      ? parsed.customers.map(c => ({ ...c, displayName: c.displayName || c.name, photo: c.photo || '' }))
+      ? parsed.customers.map(c => ({ ...c, displayName: c.displayName || c.name, photo: c.photo || '', pinColor: c.pinColor || '' }))
       : DEFAULT_DATA.customers;
+
+    const users = Array.isArray(parsed.users) && parsed.users.length
+      ? parsed.users.map((u, idx) => ({
+          ...u,
+          plateNumber: u.plateNumber || '',
+          vehicleName: u.vehicleName || '',
+          routeColor: u.routeColor || ['#7c3aed', '#dc2626', '#0891b2', '#d97706', '#2563eb'][idx % 5]
+        }))
+      : DEFAULT_DATA.users;
 
     return {
       ...structuredClone(DEFAULT_DATA),
       ...parsed,
       settings: { ...DEFAULT_DATA.settings, ...(parsed.settings || {}) },
+      users,
       sources: Array.isArray(parsed.sources) && parsed.sources.length ? parsed.sources : DEFAULT_DATA.sources,
       customers,
       units: Array.isArray(parsed.units) && parsed.units.length ? parsed.units : DEFAULT_DATA.units,
@@ -90,7 +99,8 @@ export function generateTripCode(trips, dateStr) {
   return `CG-${ymd}-${String(count).padStart(3, '0')}`;
 }
 
-export function calcVehicleStock(store, tripId) {
+// Tính tồn kho thực tế trên xe (trừ đi các đơn đã giao của chuyến đó, bỏ qua excludeOrderId nếu đang sửa đơn)
+export function calcVehicleStock(store, tripId, excludeOrderId = null) {
   const stockMap = {};
   store.products.forEach(p => {
     stockMap[p.productId] = {
@@ -118,9 +128,8 @@ export function calcVehicleStock(store, tripId) {
       if (m.type === 'warehouse_return') row.warehouseReturned += q;
     });
 
-  // Chỉ trừ tồn xe với các đơn đã thực giao (delivered)
   store.orders
-    .filter(o => o.tripId === tripId && o.status === 'delivered')
+    .filter(o => o.tripId === tripId && o.status === 'delivered' && o.orderId !== excludeOrderId)
     .forEach(o => {
       (o.items || []).forEach(it => {
         const row = stockMap[it.productId];
@@ -135,7 +144,6 @@ export function calcVehicleStock(store, tripId) {
   return Object.values(stockMap);
 }
 
-// Tính khoảng cách Haversine (km) và tối ưu thứ tự tuyến đường (Nearest Neighbor)
 export function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;

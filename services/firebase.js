@@ -1,14 +1,14 @@
 // services/firebase.js
 function cleanDbUrl(url) {
   if (!url) return '';
-  return url.trim().replace(/\/+$/, '');
+  const match = url.match(/https:\/\/[a-zA-Z0-9.-]+\.(?:firebasedatabase\.app|firebaseio\.com)/);
+  return match ? match[0] : url.trim().replace(/\/+$/, '');
 }
 
 export function isCloudSyncEnabled(store) {
   return Boolean(cleanDbUrl(store?.settings?.firebaseDbUrl));
 }
 
-// Chuyển đổi dữ liệu Firebase (kể cả dạng Object {0:..., 1:...}) về Array chuẩn
 function normalizeList(val) {
   if (!val) return [];
   if (Array.isArray(val)) return val.filter(Boolean);
@@ -16,7 +16,6 @@ function normalizeList(val) {
   return [];
 }
 
-// Gộp danh sách theo khóa chính (không bao giờ làm mất dữ liệu từ máy khác)
 function mergeByKey(localArr, remoteArr, keyName) {
   const map = new Map();
   normalizeList(localArr).forEach(item => {
@@ -31,27 +30,22 @@ function mergeByKey(localArr, remoteArr, keyName) {
   return Array.from(map.values());
 }
 
-export async function pushStateToCloud(store) {
+export async function pushStateToCloud(store, forceOverwrite = false) {
   const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
   if (!baseUrl || !navigator.onLine) return false;
   try {
-    // Tải bản mới nhất trên Cloud về gộp trước rồi mới đẩy lên để tránh ghi đè
-    const remote = await pullStateFromCloud(store);
-    const mergedCustomers = remote ? mergeByKey(store.customers, remote.customers, 'customerId') : store.customers;
-    const mergedProducts = remote ? mergeByKey(store.products, remote.products, 'productId') : store.products;
-    const mergedTrips = remote ? mergeByKey(store.trips, remote.trips, 'tripId') : store.trips;
-    const mergedOrders = remote ? mergeByKey(store.orders, remote.orders, 'orderId') : store.orders;
-
+    const remote = forceOverwrite ? null : await pullStateFromCloud(store);
     const payload = {
-      customers: mergedCustomers,
-      products: mergedProducts,
+      users: remote ? mergeByKey(store.users, remote.users, 'userId') : store.users,
+      customers: remote ? mergeByKey(store.customers, remote.customers, 'customerId') : store.customers,
+      products: remote ? mergeByKey(store.products, remote.products, 'productId') : store.products,
       units: store.units,
       customerPrices: store.customerPrices || [],
-      vehicles: store.vehicles,
+      vehicles: remote ? mergeByKey(store.vehicles, remote.vehicles, 'vehicleId') : store.vehicles,
       sources: store.sources,
-      trips: mergedTrips,
-      orders: mergedOrders,
-      inventoryMovements: store.inventoryMovements || [],
+      trips: remote ? mergeByKey(store.trips, remote.trips, 'tripId') : store.trips,
+      orders: forceOverwrite ? store.orders : (remote ? mergeByKey(store.orders, remote.orders, 'orderId') : store.orders),
+      inventoryMovements: forceOverwrite ? store.inventoryMovements : (store.inventoryMovements || []),
       driverLocations: { ...(remote?.driverLocations || {}), ...(store.driverLocations || {}) },
       updatedAt: new Date().toISOString()
     };
@@ -78,8 +72,10 @@ export async function pullStateFromCloud(store) {
 
     return {
       ...remote,
+      users: mergeByKey(store.users, remote.users, 'userId'),
       customers: mergeByKey(store.customers, remote.customers, 'customerId'),
       products: mergeByKey(store.products, remote.products, 'productId'),
+      vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
       trips: mergeByKey(store.trips, remote.trips, 'tripId'),
       orders: mergeByKey(store.orders, remote.orders, 'orderId'),
       inventoryMovements: normalizeList(remote.inventoryMovements),
