@@ -113,6 +113,44 @@ export async function pullStateFromCloud(store) {
   }
 }
 
+// Hàm gọi Gemini thông minh: Tự động thử lần lượt các model đang hoạt động nếu gặp lỗi 404
+async function callGeminiWithFallback(apiKey, parts) {
+  const models = [
+    'gemini-flash-latest',
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-2.5-flash'
+  ];
+
+  let lastError = '';
+  for (const modelName of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    }
+
+    const errText = await response.text();
+    lastError = `Lỗi Gemini API (${response.status} - ${modelName}): ${errText.slice(0, 160)}`;
+    // Nếu lỗi 404 (model ngừng hỗ trợ), tự động chuyển sang model kế tiếp
+    if (response.status === 404) continue;
+    throw new Error(lastError);
+  }
+  throw new Error(lastError);
+}
+
 export async function parseZaloOrdersWithGemini(rawText, store, imageBase64DataUrl = '') {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
@@ -167,30 +205,10 @@ Yêu cầu trả về JSON thuần túy (không bọc markdown \`\`\`json) theo 
     parts.push({ inlineData: { mimeType, data: b64 } });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Lỗi Gemini API (${response.status}): ${errText.slice(0, 150)}`);
-  }
-
-  const data = await response.json();
-  const textOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+  const textOut = await callGeminiWithFallback(apiKey, parts);
   return JSON.parse(textOut);
 }
 
-// AI đọc ảnh phiếu xuất kho hoặc ảnh hàng hóa bốc lên xe để tự điền số lượng xuất kho
 export async function parseWarehouseLoadWithGemini(imageBase64DataUrl, rawText, store) {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
@@ -231,25 +249,6 @@ Yêu cầu trả về JSON thuần túy (không bọc markdown \`\`\`json) theo 
     parts.push({ inlineData: { mimeType, data: b64 } });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Lỗi Gemini API (${response.status}): ${errText.slice(0, 150)}`);
-  }
-
-  const data = await response.json();
-  const textOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{"items":[]}';
+  const textOut = await callGeminiWithFallback(apiKey, parts);
   return JSON.parse(textOut);
 }
