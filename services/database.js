@@ -2,9 +2,9 @@
 const DB_KEY = 'sgddt_v1_store';
 
 const DEFAULT_DATA = {
-  settings: {
+settings: {
     geminiApiKey: '',
-    firebaseDbUrl: '' // VD: https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app
+    firebaseDbUrl: 'https://giaohang-1fe6a-default-rtdb.asia-southeast1.firebasedatabase.app'
   },
   users: [
     { userId: 'u-admin', fullName: 'Nguyễn Viết Tiệp', username: 'admin', password: '123', role: 'admin', phone: '0988000111', active: true },

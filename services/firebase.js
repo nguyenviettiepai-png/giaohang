@@ -1,6 +1,4 @@
 // services/firebase.js
-// Đồng bộ Online miễn phí 100% qua Firebase Realtime Database REST API + AI Gemini đọc đơn Zalo
-
 function cleanDbUrl(url) {
   if (!url) return '';
   return url.trim().replace(/\/+$/, '');
@@ -10,24 +8,54 @@ export function isCloudSyncEnabled(store) {
   return Boolean(cleanDbUrl(store?.settings?.firebaseDbUrl));
 }
 
+// Chuyển đổi dữ liệu Firebase (kể cả dạng Object {0:..., 1:...}) về Array chuẩn
+function normalizeList(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.filter(Boolean);
+  if (typeof val === 'object') return Object.values(val).filter(Boolean);
+  return [];
+}
+
+// Gộp danh sách theo khóa chính (không bao giờ làm mất dữ liệu từ máy khác)
+function mergeByKey(localArr, remoteArr, keyName) {
+  const map = new Map();
+  normalizeList(localArr).forEach(item => {
+    if (item && item[keyName]) map.set(item[keyName], item);
+  });
+  normalizeList(remoteArr).forEach(item => {
+    if (item && item[keyName]) {
+      const prev = map.get(item[keyName]);
+      map.set(item[keyName], prev ? { ...prev, ...item } : item);
+    }
+  });
+  return Array.from(map.values());
+}
+
 export async function pushStateToCloud(store) {
   const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
   if (!baseUrl || !navigator.onLine) return false;
   try {
-    // Tách settings nhạy cảm (API Key) không đẩy lên public node
+    // Tải bản mới nhất trên Cloud về gộp trước rồi mới đẩy lên để tránh ghi đè
+    const remote = await pullStateFromCloud(store);
+    const mergedCustomers = remote ? mergeByKey(store.customers, remote.customers, 'customerId') : store.customers;
+    const mergedProducts = remote ? mergeByKey(store.products, remote.products, 'productId') : store.products;
+    const mergedTrips = remote ? mergeByKey(store.trips, remote.trips, 'tripId') : store.trips;
+    const mergedOrders = remote ? mergeByKey(store.orders, remote.orders, 'orderId') : store.orders;
+
     const payload = {
-      customers: store.customers,
-      products: store.products,
+      customers: mergedCustomers,
+      products: mergedProducts,
       units: store.units,
-      customerPrices: store.customerPrices,
+      customerPrices: store.customerPrices || [],
       vehicles: store.vehicles,
       sources: store.sources,
-      trips: store.trips,
-      orders: store.orders,
-      inventoryMovements: store.inventoryMovements,
-      driverLocations: store.driverLocations || {},
+      trips: mergedTrips,
+      orders: mergedOrders,
+      inventoryMovements: store.inventoryMovements || [],
+      driverLocations: { ...(remote?.driverLocations || {}), ...(store.driverLocations || {}) },
       updatedAt: new Date().toISOString()
     };
+
     const res = await fetch(`${baseUrl}/sgddt_live.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -43,21 +71,29 @@ export async function pullStateFromCloud(store) {
   const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
   if (!baseUrl || !navigator.onLine) return null;
   try {
-    const res = await fetch(`${baseUrl}/sgddt_live.json`);
+    const res = await fetch(`${baseUrl}/sgddt_live.json?t=${Date.now()}`);
     if (!res.ok) return null;
     const remote = await res.json();
     if (!remote || typeof remote !== 'object') return null;
-    return remote;
+
+    return {
+      ...remote,
+      customers: mergeByKey(store.customers, remote.customers, 'customerId'),
+      products: mergeByKey(store.products, remote.products, 'productId'),
+      trips: mergeByKey(store.trips, remote.trips, 'tripId'),
+      orders: mergeByKey(store.orders, remote.orders, 'orderId'),
+      inventoryMovements: normalizeList(remote.inventoryMovements),
+      customerPrices: normalizeList(remote.customerPrices)
+    };
   } catch (e) {
     return null;
   }
 }
 
-// Gọi Gemini API bóc tách tin nhắn đặt hàng từ Zalo
 export async function parseZaloOrdersWithGemini(rawText, store) {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
-    throw new Error('Chưa nhập Gemini API Key. Hãy vào mục "Danh mục & ĐS -> Cài đặt AI & Đồng bộ" để dán Key.');
+    throw new Error('Chưa nhập Gemini API Key. Hãy vào mục "Danh mục & ĐS -> Cài đặt" để dán Key.');
   }
 
   const customerList = store.customers
