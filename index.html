@@ -204,22 +204,24 @@ async function persistAndSync() {
   }
 }
 
-window.manualCloudSync = async () => {
-  if (!isCloudSyncEnabled(store)) return alert('Chưa cấu hình Firebase Database URL trong mục Cài đặt.');
-  const remote = await pullStateFromCloud(store);
-  if (remote) {
-    store = {
-      ...store,
-      ...remote,
-      settings: store.settings
-    };
-    saveStore(store);
-    refreshAll();
-    alert('Đã đồng bộ dữ liệu trực tuyến mới nhất!');
-  } else {
-    await pushStateToCloud(store);
-    alert('Đã đẩy dữ liệu lên đám mây!');
+window.saveCloudAiSettings = async () => {
+  store.settings.geminiApiKey = document.getElementById('set-gemini-key').value.trim();
+  store.settings.firebaseDbUrl = document.getElementById('set-firebase-url').value.trim();
+  saveStore(store);
+
+  if (isCloudSyncEnabled(store)) {
+    const remote = await pullStateFromCloud(store);
+    if (remote && Array.isArray(remote.customers) && remote.customers.length > 0) {
+      store = { ...store, ...remote, settings: store.settings };
+      saveStore(store);
+    } else {
+      await pushStateToCloud(store);
+    }
   }
+
+  closeModal();
+  refreshAll();
+  startAutoCloudSync();
 };
 
 function startAutoCloudSync() {
