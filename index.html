@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 1.7</title>
+<title>Sổ Giao Hàng Điện Tử 1.8</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -76,7 +76,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 1.7 • AI Chụp ảnh lên đơn & Đối soát kết toán</p>
+      <p class="text-xs text-slate-500">Phiên bản 1.8 • AI Chụp ảnh hàng lên xe & Lên đơn</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -91,9 +91,9 @@
     </div>
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
       <p class="font-bold text-slate-700">Tài khoản mặc định (Mật khẩu: 123):</p>
-      <p>• <b>admin</b>: Quản trị, tạo tài khoản lái xe, AI chụp ảnh/Zalo & đồng bộ</p>
-      <p>• <b>hung</b>: Lái xe (Xuất kho, Tag điểm định giao, Lập đơn & Kết toán)</p>
-      <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến & kiểm đếm tồn)</p>
+      <p>• <b>admin</b>: Quản trị, tạo tài khoản lái xe, AI chụp ảnh & đồng bộ</p>
+      <p>• <b>hung</b>: Lái xe (AI chụp hàng lên xe, Tag điểm giao & Lập đơn)</p>
+      <p>• <b>mai</b>: Thủ kho (AI chụp phiếu xuất kho & kiểm đếm tồn)</p>
     </div>
   </div>
 </div>
@@ -183,7 +183,7 @@
 
 <script type="module">
 import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
-import { isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud, parseZaloOrdersWithGemini } from './services/firebase.js';
+import { isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud, parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini } from './services/firebase.js';
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -951,7 +951,7 @@ window.openCustomerDetail = (customerId) => {
 };
 
 // ==========================================
-// 2. QUẢN LÝ CHUYẾN + ĐỐI SOÁT & KẾT TOÁN CHUYẾN
+// 2. QUẢN LÝ CHUYẾN + AI CHỤP ẢNH HÀNG LÊN XE + ĐỐI SOÁT
 // ==========================================
 window.onTripDriverChange = () => {
   const drvId = document.getElementById('tr-driver')?.value;
@@ -1016,9 +1016,9 @@ function renderTripsTab() {
 
         <!-- Bảng cân đối hàng hóa trên xe -->
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-1.5">
             <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe:</p>
-            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">+ Xuất kho / Bổ sung</button>
+            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-white bg-indigo-600 px-2.5 py-1.5 rounded-lg shadow-sm"><i class="fa-solid fa-camera mr-1"></i>AI Chụp / Xuất kho</button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-[11px] border-collapse">
@@ -1239,9 +1239,6 @@ window.startTrip = async (tripId) => {
   switchTab('map');
 };
 
-// ==========================================
-// MÀN HÌNH ĐỐI SOÁT & KẾT TOÁN CHUYẾN CHUYÊN SÂU
-// ==========================================
 window.openTripSettlementModal = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   if (!trip) return;
@@ -1265,7 +1262,6 @@ window.openTripSettlementModal = (tripId) => {
     </div>
 
     <div class="space-y-3 text-xs">
-      <!-- Thông tin chuyến -->
       <div class="bg-slate-900 text-white rounded-2xl p-3 grid grid-cols-2 gap-2">
         <div>
           <p class="text-[10px] text-slate-400">Người giao hàng:</p>
@@ -1285,7 +1281,6 @@ window.openTripSettlementModal = (tripId) => {
         </div>
       </div>
 
-      <!-- Bảng kết toán tiền mặt & doanh thu riêng của chuyến này -->
       <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 space-y-1.5">
         <p class="font-bold text-emerald-950 text-xs"><i class="fa-solid fa-coins mr-1.5"></i>1. Kết toán tài chính chuyến (${trip.driverName})</p>
         <div class="flex justify-between"><span>Tổng doanh thu hàng đã giao:</span><b class="text-blue-700">${fmtVND(totalSales)}</b></div>
@@ -1299,7 +1294,6 @@ window.openTripSettlementModal = (tripId) => {
         <div class="flex justify-between text-rose-600"><span>Khách ghi nợ trong chuyến:</span><b>${fmtVND(totalDebt)}</b></div>
       </div>
 
-      <!-- Bảng đối soát hàng tồn trên xe & nhập thực trả kho -->
       <div class="space-y-1.5">
         <p class="font-bold text-slate-800 text-xs"><i class="fa-solid fa-boxes-stacked mr-1.5 text-blue-600"></i>2. Đối soát hàng trên xe (Nhập số thực tế trả kho)</p>
         <div class="overflow-x-auto border border-slate-200 rounded-xl">
@@ -1373,7 +1367,6 @@ window.confirmTripSettlement = async (tripId) => {
   trip.endAt = new Date().toISOString();
   trip.settlementNote = document.getElementById('settle-note')?.value.trim() || '';
   trip.actualReturns = actualReturns;
-  // Khôi phục toàn bộ điểm định giao của chuyến này về màu gốc trên bản đồ
   trip.plannedStops = [];
 
   selectedReconcileTripId = tripId;
@@ -1384,27 +1377,116 @@ window.confirmTripSettlement = async (tripId) => {
   showSyncToast(`Đã hoàn thành chuyến & đối soát xong cho ${trip.driverName}!`, 'success');
 };
 
+// ==========================================
+// XUẤT KHO LÊN XE + AI CHỤP ẢNH XÁC NHẬN HÀNG LÊN XE
+// ==========================================
+window.clearAiLoadImage = () => {
+  document.getElementById('ai-load-img-data').value = '';
+  const prev = document.getElementById('ai-load-img-prev');
+  if (prev) {
+    prev.src = '';
+    prev.classList.add('hidden');
+  }
+  const clr = document.getElementById('ai-load-img-clear');
+  if (clr) clr.classList.add('hidden');
+};
+
+window.runAiWarehouseLoadParser = async () => {
+  const imgData = document.getElementById('ai-load-img-data')?.value || '';
+  const noteTxt = document.getElementById('ai-load-note')?.value.trim() || '';
+  if (!imgData && !noteTxt) {
+    return alert('Vui lòng chụp ảnh phiếu xuất kho / ảnh hàng xếp lên xe (hoặc nhập ghi chú số lượng) trước!');
+  }
+
+  const btn = document.getElementById('btn-ai-parse-load');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> AI đang kiểm đếm ảnh hàng...';
+
+  try {
+    const result = await parseWarehouseLoadWithGemini(imgData, noteTxt, store);
+    const items = Array.isArray(result?.items) ? result.items : [];
+    if (!items.length) {
+      alert('AI không nhận diện được số lượng mặt hàng nào từ ảnh/ghi chú trên.');
+      return;
+    }
+
+    let matchedCount = 0;
+    items.forEach(it => {
+      const inp = document.getElementById('ld-' + it.productId);
+      const row = document.getElementById('ld-row-' + it.productId);
+      const qty = Math.max(0, Number(it.quantity) || 0);
+      if (inp && qty > 0) {
+        inp.value = qty;
+        matchedCount++;
+        if (row) {
+          row.classList.remove('bg-slate-50', 'border-slate-200');
+          row.classList.add('bg-emerald-50', 'border-emerald-400');
+        }
+      }
+    });
+
+    const summaryEl = document.getElementById('ai-load-summary');
+    if (summaryEl) {
+      summaryEl.textContent = `✓ AI đã điền ${matchedCount} mặt hàng${result.summaryNote ? ': ' + result.summaryNote : ''}. Hãy kiểm tra lại và bấm Xác nhận bên dưới!`;
+      summaryEl.classList.remove('hidden');
+    }
+  } catch (err) {
+    alert(err.message || 'Lỗi khi gọi AI kiểm đếm hàng lên xe');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>AI Đọc ảnh & Tự điền số lượng';
+  }
+};
+
 window.openLoadWarehouseModal = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   showModal(`
-    <div class="flex items-center justify-between">
-      <h3 class="font-bold text-sm text-slate-900">Xuất kho / Bổ sung hàng • ${trip.driverName} (${trip.plateNumber || trip.tripCode})</h3>
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-indigo-700 uppercase">Xuất kho & Xác nhận hàng lên xe</span>
+        <h3 class="font-bold text-sm text-slate-900">${trip.driverName} (${trip.plateNumber || trip.tripCode})</h3>
+      </div>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <div class="space-y-2 text-xs">
-      ${store.products.filter(p => p.active).map(p => `
-        <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-          <div>
-            <p class="font-bold text-slate-800">${p.name}</p>
-            <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 mt-0.5">ĐVT: ${p.unit}</span>
-          </div>
+
+    <div class="space-y-2.5 text-xs">
+      <!-- KHUNG AI CHỤP ẢNH HÀNG LÊN XE -->
+      <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-indigo-950 text-[11px]"><i class="fa-solid fa-camera text-indigo-600 mr-1"></i>AI Chụp ảnh phiếu / Hàng lên xe:</span>
           <div class="flex items-center gap-1.5">
-            <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', -1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-slate-200 text-slate-700">-</button>
-            <input type="number" min="0" value="0" id="ld-${p.productId}" class="inp !w-20 !h-11 text-center font-extrabold text-base">
-            <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', 1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-blue-600 text-white">+</button>
+            <button type="button" id="ai-load-img-clear" onclick="clearAiLoadImage()" class="hidden px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Xóa ảnh</button>
+            <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer text-[11px] shadow-sm">
+              <i class="fa-solid fa-camera mr-1"></i>Chụp / Chọn ảnh
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-load-img-prev', 'ai-load-img-data', 900, 0.8); document.getElementById('ai-load-img-clear').classList.remove('hidden');">
+            </label>
           </div>
         </div>
-      `).join('')}
+        <img id="ai-load-img-prev" class="hidden w-full max-h-36 object-contain rounded-xl border border-indigo-200 bg-white">
+        <input type="hidden" id="ai-load-img-data" value="">
+        <input id="ai-load-note" class="inp !py-1.5 bg-white text-xs" placeholder="Hoặc gõ nhanh: 20 bình 20L, 10 thùng suối...">
+        <button type="button" id="btn-ai-parse-load" onclick="runAiWarehouseLoadParser()" class="btn btn-primary w-full !py-2 text-xs">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>AI Đọc ảnh & Tự điền số lượng
+        </button>
+        <p id="ai-load-summary" class="hidden text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-1.5 rounded-lg"></p>
+      </div>
+
+      <!-- DANH SÁCH MẶT HÀNG XÁC NHẬN LÊN XE -->
+      <div class="space-y-1.5 max-h-[38vh] overflow-y-auto pr-0.5">
+        ${store.products.filter(p => p.active).map(p => `
+          <div id="ld-row-${p.productId}" class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200 transition-colors">
+            <div>
+              <p class="font-bold text-slate-800">${p.name}</p>
+              <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 mt-0.5">ĐVT: ${p.unit}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', -1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-slate-200 text-slate-700">-</button>
+              <input type="number" min="0" value="0" id="ld-${p.productId}" class="inp !w-20 !h-11 text-center font-extrabold text-base bg-white">
+              <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', 1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-blue-600 text-white">+</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
 
       <details class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-[11px]">
         <summary class="cursor-pointer font-semibold text-slate-500 select-none">
@@ -1424,7 +1506,9 @@ window.openLoadWarehouseModal = (tripId) => {
         </div>
       </details>
 
-      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-primary w-full py-3 mt-1">Xác nhận ghi vào sổ kho xe</button>
+      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-emerald w-full py-3 mt-1 shadow-md">
+        <i class="fa-solid fa-check-circle"></i>Xác nhận hàng lên xe & Ghi sổ kho
+      </button>
     </div>
   `);
 };
@@ -1432,10 +1516,12 @@ window.openLoadWarehouseModal = (tripId) => {
 window.saveWarehouseLoad = async (tripId) => {
   const sourceId = document.getElementById('ld-source')?.value || 'src-main';
   const sourceUnitCost = Number(document.getElementById('ld-source-price')?.value || 0);
+  let totalLoadedItems = 0;
 
   store.products.filter(p => p.active).forEach(p => {
     const qty = Number(document.getElementById('ld-' + p.productId)?.value || 0);
     if (qty > 0) {
+      totalLoadedItems++;
       store.inventoryMovements.push({
         movementId: uid('mov'),
         tripId,
@@ -1449,10 +1535,14 @@ window.saveWarehouseLoad = async (tripId) => {
       });
     }
   });
-  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD', 'TRIPS', tripId, null, { sourceId });
+
+  if (!totalLoadedItems) return alert('Vui lòng nhập hoặc dùng AI đọc số lượng ít nhất 1 mặt hàng lên xe!');
+
+  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD', 'TRIPS', tripId, null, { sourceId, totalLoadedItems });
   await persistAndSync();
   closeModal();
   refreshAll();
+  showSyncToast(`Đã xác nhận ${totalLoadedItems} mặt hàng lên xe!`, 'success');
 };
 
 // ==========================================
@@ -1655,7 +1745,6 @@ window.openOrderForm = (customerId, editOrderId = null) => {
   }
 };
 
-// Hủy / Xóa đơn hàng khi bấm nhầm: Hoàn trả tồn trên xe và khôi phục trạng thái điểm giao
 window.cancelOrDeleteOrder = async (orderId) => {
   const ord = store.orders.find(o => o.orderId === orderId);
   if (!ord) return;
@@ -1666,7 +1755,6 @@ window.cancelOrDeleteOrder = async (orderId) => {
   store.deletedIds.orders[orderId] = Date.now();
   store.orders = store.orders.filter(o => o.orderId !== orderId);
 
-  // Khôi phục lại điểm trên tuyến nếu chuyến đó không còn đơn đã giao nào khác của khách này
   if (ord.tripId) {
     const trip = store.trips.find(t => t.tripId === ord.tripId);
     if (trip && Array.isArray(trip.plannedStops)) {
@@ -2009,7 +2097,6 @@ window.openAiZaloModal = () => {
           ${currentUser?.role === 'admin' ? `<button onclick="openCloudAiSettingsModal()" class="text-[11px] font-bold text-indigo-700 underline">Cài API Key</button>` : ''}
         </div>
 
-        <!-- Khung chụp ảnh / chọn ảnh đơn viết tay hoặc ảnh Zalo -->
         <div class="bg-white border border-indigo-200 rounded-xl p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-semibold text-slate-700"><i class="fa-solid fa-camera text-indigo-600 mr-1"></i>Ảnh phiếu đơn / Ảnh Zalo:</span>
@@ -2222,7 +2309,7 @@ window.confirmAssignOrdersToTrip = async () => {
 window.openCloudAiSettingsModal = () => {
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-      <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-cloud text-blue-600 mr-1.5"></i>Cài đặt AI Zalo & Đồng bộ Online Free</h3>
+      <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-cloud text-blue-600 mr-1.5"></i>Cài đặt AI & Đồng bộ Online Free</h3>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-3 text-xs">
@@ -2355,7 +2442,6 @@ window.deleteDriverAccount = async (userId) => {
   showSyncToast(`Đã xóa tài khoản lái xe ${u.fullName}!`, 'success');
 };
 
-// Xóa sạch đơn & Khôi phục tuyến: KHÔNG xóa hàng trên xe (inventoryMovements) và KHÔNG kết thúc chuyến đang chạy
 window.resetAllOrdersAndRoutes = async () => {
   if (!confirm('Xác nhận XÓA SẠCH các đơn hàng và khôi phục toàn bộ điểm trên bản đồ về trạng thái sẵn sàng giao mới?\n(Lưu ý: Số hàng hóa đã xuất lên xe vẫn được giữ nguyên; hàng trên xe chỉ tất toán khi Kết thúc & Đối soát chuyến).')) {
     return;
