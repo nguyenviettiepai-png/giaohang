@@ -113,142 +113,108 @@ export async function pullStateFromCloud(store) {
   }
 }
 
-// Hàm gọi Gemini thông minh: Tự động thử lần lượt các model đang hoạt động nếu gặp lỗi 404
-async function callGeminiWithFallback(apiKey, parts) {
-  const models = [
-    'gemini-flash-latest',
-    'gemini-3-flash-preview',
-    'gemini-3.1-flash-lite-preview',
-    'gemini-2.5-flash'
-  ];
+// Gọi trực tiếp model tốc độ cao nhất + tắt thinkingBudget để phản hồi trong 2-3 giây
+async function callGeminiFast(apiKey, parts) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 18000); // Giới hạn tối đa 18s tránh treo
 
-  let lastError = '';
-  for (const modelName of models) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(apiKey)}`;
     const response = await fetch(url, {
       method: 'POST',
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts }],
         generationConfig: {
           temperature: 0.1,
-          responseMimeType: 'application/json'
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingBudget: 0 }
         }
       })
     });
 
-    if (response.ok) {
-      const data = await response.json();
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Lỗi Gemini (${response.status}): ${errText.slice(0, 140)}`);
     }
 
-    const errText = await response.text();
-    lastError = `Lỗi Gemini API (${response.status} - ${modelName}): ${errText.slice(0, 160)}`;
-    // Nếu lỗi 404 (model ngừng hỗ trợ), tự động chuyển sang model kế tiếp
-    if (response.status === 404) continue;
-    throw new Error(lastError);
+    const data = await response.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Mạng phản hồi quá chậm (quá 18 giây). Vui lòng bấm thử lại!');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  throw new Error(lastError);
 }
 
 export async function parseZaloOrdersWithGemini(rawText, store, imageBase64DataUrl = '') {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
-    throw new Error('Chưa nhập Gemini API Key. Hãy vào mục "Danh mục & ĐS -> Cài đặt" để dán Key.');
+    throw new Error('Chưa nhập Gemini API Key. Vào "Danh mục & ĐS -> Cài đặt" để dán Key.');
   }
 
   const customerList = store.customers
     .filter(c => c.active)
-    .map(c => `- ID: ${c.customerId} | Tên ghim: ${c.displayName} | Tên đầy đủ: ${c.name} | SĐT: ${c.phone} | ĐC: ${c.address}`)
+    .map(c => `${c.customerId}|${c.displayName}|${c.name}|${c.phone}`)
     .join('\n');
 
   const productList = store.products
     .filter(p => p.active)
-    .map(p => `- ID: ${p.productId} | Mã: ${p.sku} | Tên: ${p.name} | ĐVT: ${p.unit} | Giá: ${p.basePrice}`)
+    .map(p => `${p.productId}|${p.sku}|${p.name}|${p.unit}`)
     .join('\n');
 
-  const prompt = `Bạn là trợ lý điều phối giao hàng. Hãy đọc nội dung đặt hàng từ văn bản hoặc hình ảnh (ảnh chụp sổ ghi đơn, ảnh chụp màn hình Zalo) dưới đây và đối chiếu với Danh sách Khách hàng và Danh mục Mặt hàng hiện có.
-
-DANH SÁCH KHÁCH HÀNG:
+  const prompt = `Đọc đơn hàng từ ảnh/chữ và khớp ID.
+KHÁCH (ID|Tên|Đầy đủ|SĐT):
 ${customerList}
 
-DANH MỤC MẶT HÀNG:
+HÀNG (ID|Mã|Tên|ĐVT):
 ${productList}
 
-NỘI DUNG VĂN BẢN BỔ SUNG:
-"""
-${rawText || '(Đọc đơn hàng từ hình ảnh đính kèm)'}
-"""
+CHỮ: ${rawText || '(Đọc từ ảnh)'}
 
-Yêu cầu trả về JSON thuần túy (không bọc markdown \`\`\`json) theo đúng cấu trúc mảng các đơn hàng:
-[
-  {
-    "matchedCustomerId": "ID khách hàng khớp nhất hoặc chuỗi rỗng nếu là khách mới",
-    "customerNameRaw": "Tên khách hàng đọc được",
-    "phoneRaw": "SĐT nếu có",
-    "addressRaw": "Địa chỉ nếu có",
-    "note": "Ghi chú giao hàng nếu có",
-    "items": [
-      {
-        "productId": "ID mặt hàng khớp nhất trong danh mục",
-        "quantity": 5
-      }
-    ]
-  }
-]`;
+Trả JSON mảng: [{"matchedCustomerId":"","customerNameRaw":"","phoneRaw":"","addressRaw":"","note":"","items":[{"productId":"","quantity":1}]}]`;
 
   const parts = [{ text: prompt }];
   if (imageBase64DataUrl && imageBase64DataUrl.includes(',')) {
     const [meta, b64] = imageBase64DataUrl.split(',');
     const mimeMatch = meta.match(/data:(.*?);base64/);
-    const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-    parts.push({ inlineData: { mimeType, data: b64 } });
+    parts.push({ inlineData: { mimeType: mimeMatch ? mimeMatch[1] : 'image/jpeg', data: b64 } });
   }
 
-  const textOut = await callGeminiWithFallback(apiKey, parts);
+  const textOut = await callGeminiFast(apiKey, parts);
   return JSON.parse(textOut);
 }
 
 export async function parseWarehouseLoadWithGemini(imageBase64DataUrl, rawText, store) {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
-    throw new Error('Chưa nhập Gemini API Key. Hãy nhờ Admin dán Key trong mục "Danh mục & ĐS -> Cài đặt".');
+    throw new Error('Chưa nhập Gemini API Key.');
   }
 
   const productList = store.products
     .filter(p => p.active)
-    .map(p => `- ID: ${p.productId} | Mã: ${p.sku} | Tên: ${p.name} | ĐVT: ${p.unit}`)
+    .map(p => `${p.productId}|${p.sku}|${p.name}|${p.unit}`)
     .join('\n');
 
-  const prompt = `Bạn là thủ kho kiểm đếm hàng hóa xuất lên xe giao hàng. Hãy quan sát hình ảnh (phiếu xuất kho viết tay, bảng kê, hoặc ảnh chụp thực tế các thùng/bình hàng trên xe) và ghi chú kèm theo để trích xuất chính xác số lượng từng mặt hàng.
-
-DANH MỤC MẶT HÀNG CỦA KHO:
+  const prompt = `Đọc số lượng hàng xuất lên xe từ ảnh/ghi chú.
+HÀNG KHO (ID|Mã|Tên|ĐVT):
 ${productList}
 
-GHI CHÚ THÊM (NẾU CÓ):
-"""
-${rawText || '(Đọc trực tiếp từ hình ảnh đính kèm)'}
-"""
+GHI CHÚ: ${rawText || '(Đọc từ ảnh)'}
 
-Yêu cầu trả về JSON thuần túy (không bọc markdown \`\`\`json) theo đúng cấu trúc:
-{
-  "summaryNote": "Tóm tắt ngắn những gì đọc được từ ảnh",
-  "items": [
-    {
-      "productId": "ID mặt hàng khớp nhất trong danh mục",
-      "quantity": 20
-    }
-  ]
-}`;
+Trả JSON: {"summaryNote":"","items":[{"productId":"","quantity":1}]}`;
 
   const parts = [{ text: prompt }];
   if (imageBase64DataUrl && imageBase64DataUrl.includes(',')) {
     const [meta, b64] = imageBase64DataUrl.split(',');
     const mimeMatch = meta.match(/data:(.*?);base64/);
-    const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-    parts.push({ inlineData: { mimeType, data: b64 } });
+    parts.push({ inlineData: { mimeType: mimeMatch ? mimeMatch[1] : 'image/jpeg', data: b64 } });
   }
 
-  const textOut = await callGeminiWithFallback(apiKey, parts);
+  const textOut = await callGeminiFast(apiKey, parts);
   return JSON.parse(textOut);
 }

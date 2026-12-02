@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 1.8</title>
+<title>Sổ Giao Hàng Điện Tử 2.0</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -1458,7 +1458,7 @@ window.openLoadWarehouseModal = (tripId) => {
             <button type="button" id="ai-load-img-clear" onclick="clearAiLoadImage()" class="hidden px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Xóa ảnh</button>
             <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer text-[11px] shadow-sm">
               <i class="fa-solid fa-camera mr-1"></i>Chụp / Chọn ảnh
-              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-load-img-prev', 'ai-load-img-data', 900, 0.8); document.getElementById('ai-load-img-clear').classList.remove('hidden');">
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-load-img-prev', 'ai-load-img-data', 640, 0.65); document.getElementById('ai-load-img-clear').classList.remove('hidden');">
             </label>
           </div>
         </div>
@@ -2104,7 +2104,7 @@ window.openAiZaloModal = () => {
               <button type="button" id="ai-order-img-clear" onclick="clearAiOrderImage()" class="hidden px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Xóa ảnh</button>
               <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer text-[11px]">
                 <i class="fa-solid fa-camera mr-1"></i>Chụp / Chọn ảnh
-                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-order-img-prev', 'ai-order-img-data', 900, 0.8); document.getElementById('ai-order-img-clear').classList.remove('hidden');">
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-order-img-prev', 'ai-order-img-data', 640, 0.65); document.getElementById('ai-order-img-clear').classList.remove('hidden');">
               </label>
             </div>
           </div>
