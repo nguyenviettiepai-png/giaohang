@@ -6,6 +6,13 @@ const DEFAULT_DATA = {
     geminiApiKey: '',
     firebaseDbUrl: 'https://giaohang-1fe6a-default-rtdb.asia-southeast1.firebasedatabase.app'
   },
+  deletedIds: {
+    customers: {},
+    products: {},
+    users: {},
+    orders: {},
+    trips: {}
+  },
   users: [
     { userId: 'u-admin', fullName: 'Nguyễn Viết Tiệp', username: 'admin', password: '123', role: 'admin', phone: '0988000111', plateNumber: '20C-999.99', vehicleName: 'Xe điều phối', routeColor: '#7c3aed', active: true },
     { userId: 'u-drv1', fullName: 'Lái xe Hùng', username: 'hung', password: '123', role: 'driver', phone: '0988000222', plateNumber: '20C-123.45', vehicleName: 'Xe tải 1.5 tấn', routeColor: '#dc2626', active: true },
@@ -31,7 +38,7 @@ const DEFAULT_DATA = {
     { customerId: 'c-01', displayName: 'Cô Lan', name: 'Tạp hóa Cô Lan', phone: '0912345678', address: 'Tổ 5, Thị trấn Chợ Đồn', latitude: 22.1568, longitude: 105.5912, photo: '', pinColor: '', note: 'Nhận hàng buổi sáng', createdBy: 'admin', active: true },
     { customerId: 'c-02', displayName: 'Bình Minh', name: 'Quán ăn Bình Minh', phone: '0987654321', address: 'Ngã ba Bằng Lũng, Chợ Đồn', latitude: 22.1595, longitude: 105.5945, photo: '', pinColor: '', note: 'Thường lấy 10 bình/lần', createdBy: 'admin', active: true }
   ],
-  trips: [], // plannedStops: [{ customerId, seq, status: 'pending' | 'delivered', isAdHoc: false }]
+  trips: [],
   orders: [],
   inventoryMovements: [],
   auditLogs: [],
@@ -46,23 +53,37 @@ export function loadStore() {
       return structuredClone(DEFAULT_DATA);
     }
     const parsed = JSON.parse(raw);
+    const del = parsed.deletedIds || {};
+    const deletedIds = {
+      customers: del.customers || {},
+      products: del.products || {},
+      users: del.users || {},
+      orders: del.orders || {},
+      trips: del.trips || {}
+    };
+
     const customers = Array.isArray(parsed.customers)
-      ? parsed.customers.map(c => ({ ...c, displayName: c.displayName || c.name, photo: c.photo || '', pinColor: c.pinColor || '' }))
+      ? parsed.customers
+          .filter(c => c && !deletedIds.customers[c.customerId])
+          .map(c => ({ ...c, displayName: c.displayName || c.name, photo: c.photo || '', pinColor: c.pinColor || '' }))
       : DEFAULT_DATA.customers;
 
     const users = Array.isArray(parsed.users) && parsed.users.length
-      ? parsed.users.map((u, idx) => ({
-          ...u,
-          plateNumber: u.plateNumber || '',
-          vehicleName: u.vehicleName || '',
-          routeColor: u.routeColor || ['#7c3aed', '#dc2626', '#0891b2', '#d97706', '#2563eb'][idx % 5]
-        }))
+      ? parsed.users
+          .filter(u => u && !deletedIds.users[u.userId])
+          .map((u, idx) => ({
+            ...u,
+            plateNumber: u.plateNumber || '',
+            vehicleName: u.vehicleName || '',
+            routeColor: u.routeColor || ['#7c3aed', '#dc2626', '#0891b2', '#d97706', '#2563eb'][idx % 5]
+          }))
       : DEFAULT_DATA.users;
 
     return {
       ...structuredClone(DEFAULT_DATA),
       ...parsed,
       settings: { ...DEFAULT_DATA.settings, ...(parsed.settings || {}) },
+      deletedIds,
       users,
       sources: Array.isArray(parsed.sources) && parsed.sources.length ? parsed.sources : DEFAULT_DATA.sources,
       customers,
@@ -99,7 +120,6 @@ export function generateTripCode(trips, dateStr) {
   return `CG-${ymd}-${String(count).padStart(3, '0')}`;
 }
 
-// Tính tồn kho thực tế trên xe (trừ đi các đơn đã giao của chuyến đó, bỏ qua excludeOrderId nếu đang sửa đơn)
 export function calcVehicleStock(store, tripId, excludeOrderId = null) {
   const stockMap = {};
   store.products.forEach(p => {

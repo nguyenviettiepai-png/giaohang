@@ -16,15 +16,34 @@ function normalizeList(val) {
   return [];
 }
 
-function mergeByKey(localArr, remoteArr, keyName) {
+function mergeDeletedMaps(localDel = {}, remoteDel = {}) {
+  const keys = ['customers', 'products', 'users', 'orders', 'trips'];
+  const out = {};
+  keys.forEach(k => {
+    out[k] = { ...(remoteDel[k] || {}), ...(localDel[k] || {}) };
+  });
+  return out;
+}
+
+// Gộp danh sách nhưng loại bỏ tuyệt đối các ID đã bị xóa ở bất kỳ thiết bị nào
+function mergeByKey(localArr, remoteArr, keyName, deletedMap = {}) {
   const map = new Map();
   normalizeList(localArr).forEach(item => {
-    if (item && item[keyName]) map.set(item[keyName], item);
+    if (item && item[keyName] && !deletedMap[item[keyName]]) {
+      map.set(item[keyName], item);
+    }
   });
   normalizeList(remoteArr).forEach(item => {
-    if (item && item[keyName]) {
+    if (item && item[keyName] && !deletedMap[item[keyName]]) {
       const prev = map.get(item[keyName]);
-      map.set(item[keyName], prev ? { ...prev, ...item } : item);
+      if (!prev) {
+        map.set(item[keyName], item);
+      } else {
+        // Ưu tiên bản có updatedAt mới hơn
+        const prevTime = prev.updatedAt ? Date.parse(prev.updatedAt) : 0;
+        const remTime = item.updatedAt ? Date.parse(item.updatedAt) : 0;
+        map.set(item[keyName], remTime >= prevTime ? { ...prev, ...item } : { ...item, ...prev });
+      }
     }
   });
   return Array.from(map.values());
@@ -35,16 +54,19 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
   if (!baseUrl || !navigator.onLine) return false;
   try {
     const remote = forceOverwrite ? null : await pullStateFromCloud(store);
+    const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote?.deletedIds);
+
     const payload = {
-      users: remote ? mergeByKey(store.users, remote.users, 'userId') : store.users,
-      customers: remote ? mergeByKey(store.customers, remote.customers, 'customerId') : store.customers,
-      products: remote ? mergeByKey(store.products, remote.products, 'productId') : store.products,
+      deletedIds: mergedDeleted,
+      users: remote ? mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users) : store.users,
+      customers: remote ? mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers) : store.customers,
+      products: remote ? mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products) : store.products,
       units: store.units,
       customerPrices: store.customerPrices || [],
       vehicles: remote ? mergeByKey(store.vehicles, remote.vehicles, 'vehicleId') : store.vehicles,
       sources: store.sources,
-      trips: remote ? mergeByKey(store.trips, remote.trips, 'tripId') : store.trips,
-      orders: forceOverwrite ? store.orders : (remote ? mergeByKey(store.orders, remote.orders, 'orderId') : store.orders),
+      trips: remote ? mergeByKey(store.trips, remote.trips, 'tripId', mergedDeleted.trips) : store.trips,
+      orders: forceOverwrite ? store.orders : (remote ? mergeByKey(store.orders, remote.orders, 'orderId', mergedDeleted.orders) : store.orders),
       inventoryMovements: forceOverwrite ? store.inventoryMovements : (store.inventoryMovements || []),
       driverLocations: { ...(remote?.driverLocations || {}), ...(store.driverLocations || {}) },
       updatedAt: new Date().toISOString()
@@ -70,14 +92,22 @@ export async function pullStateFromCloud(store) {
     const remote = await res.json();
     if (!remote || typeof remote !== 'object') return null;
 
+    const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote.deletedIds);
+    // Nếu trên Cloud vừa thực hiện Xóa sạch đơn (orders rỗng & có resetAt mới), tôn trọng trạng thái rỗng từ Cloud
+    const remoteOrdersRaw = normalizeList(remote.orders);
+    const mergedOrders = (remote.orders === undefined || remote.orders === null) && remote.resetOrdersAt
+      ? []
+      : mergeByKey(store.orders, remoteOrdersRaw, 'orderId', mergedDeleted.orders);
+
     return {
       ...remote,
-      users: mergeByKey(store.users, remote.users, 'userId'),
-      customers: mergeByKey(store.customers, remote.customers, 'customerId'),
-      products: mergeByKey(store.products, remote.products, 'productId'),
+      deletedIds: mergedDeleted,
+      users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
+      customers: mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers),
+      products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
       vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
-      trips: mergeByKey(store.trips, remote.trips, 'tripId'),
-      orders: mergeByKey(store.orders, remote.orders, 'orderId'),
+      trips: mergeByKey(store.trips, remote.trips, 'tripId', mergedDeleted.trips),
+      orders: mergedOrders,
       inventoryMovements: normalizeList(remote.inventoryMovements),
       customerPrices: normalizeList(remote.customerPrices)
     };
@@ -86,7 +116,8 @@ export async function pullStateFromCloud(store) {
   }
 }
 
-export async function parseZaloOrdersWithGemini(rawText, store) {
+// Hỗ trợ AI bóc tách đơn từ cả Tin nhắn văn bản lẫn Hình ảnh (chụp sổ viết tay / ảnh chụp Zalo)
+export async function parseZaloOrdersWithGemini(rawText, store, imageBase64DataUrl = '') {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
     throw new Error('Chưa nhập Gemini API Key. Hãy vào mục "Danh mục & ĐS -> Cài đặt" để dán Key.');
@@ -102,7 +133,7 @@ export async function parseZaloOrdersWithGemini(rawText, store) {
     .map(p => `- ID: ${p.productId} | Mã: ${p.sku} | Tên: ${p.name} | ĐVT: ${p.unit} | Giá: ${p.basePrice}`)
     .join('\n');
 
-  const prompt = `Bạn là trợ lý điều phối giao hàng. Hãy phân tích đoạn tin nhắn đặt hàng từ Zalo dưới đây và đối chiếu với Danh sách Khách hàng và Danh mục Mặt hàng hiện có.
+  const prompt = `Bạn là trợ lý điều phối giao hàng. Hãy đọc nội dung đặt hàng từ văn bản hoặc hình ảnh (ảnh chụp sổ ghi đơn, ảnh chụp màn hình Zalo) dưới đây và đối chiếu với Danh sách Khách hàng và Danh mục Mặt hàng hiện có.
 
 DANH SÁCH KHÁCH HÀNG:
 ${customerList}
@@ -110,16 +141,16 @@ ${customerList}
 DANH MỤC MẶT HÀNG:
 ${productList}
 
-TIN NHẮN ZALO CẦN BÓC TÁCH:
+NỘI DUNG VĂN BẢN BỔ SUNG:
 """
-${rawText}
+${rawText || '(Đọc đơn hàng từ hình ảnh đính kèm)'}
 """
 
 Yêu cầu trả về JSON thuần túy (không bọc markdown \`\`\`json) theo đúng cấu trúc mảng các đơn hàng:
 [
   {
     "matchedCustomerId": "ID khách hàng khớp nhất hoặc chuỗi rỗng nếu là khách mới",
-    "customerNameRaw": "Tên khách hàng trong tin nhắn",
+    "customerNameRaw": "Tên khách hàng đọc được",
     "phoneRaw": "SĐT nếu có",
     "addressRaw": "Địa chỉ nếu có",
     "note": "Ghi chú giao hàng nếu có",
@@ -132,12 +163,25 @@ Yêu cầu trả về JSON thuần túy (không bọc markdown \`\`\`json) theo 
   }
 ]`;
 
+  const parts = [{ text: prompt }];
+  if (imageBase64DataUrl && imageBase64DataUrl.includes(',')) {
+    const [meta, b64] = imageBase64DataUrl.split(',');
+    const mimeMatch = meta.match(/data:(.*?);base64/);
+    const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    parts.push({
+      inlineData: {
+        mimeType,
+        data: b64
+      }
+    });
+  }
+
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
+      contents: [{ parts }],
       generationConfig: {
         temperature: 0.1,
         responseMimeType: 'application/json'
