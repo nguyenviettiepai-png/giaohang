@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 1.3</title>
+<title>Sổ Giao Hàng Điện Tử 1.4</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   body { font-family: 'Be Vietnam Pro', sans-serif; -webkit-tap-highlight-color: transparent; }
-  #map { height: calc(100vh - 140px); min-height: 410px; z-index: 1; }
+  #map { height: calc(100vh - 148px); min-height: 410px; z-index: 1; }
   .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
   .inp { width: 100%; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem; font-size: 13px; outline: none; }
   .inp:focus { border-color: #2563eb; background: #fff; }
@@ -24,12 +24,13 @@
   .btn-primary { background: #2563eb; color: #fff; }
   .btn-emerald { background: #059669; color: #fff; }
   .btn-amber { background: #d97706; color: #fff; }
+  .btn-rose { background: #e11d48; color: #fff; }
   .btn-soft { background: #f1f5f9; color: #334155; }
   .step-btn {
-    width: 44px; height: 44px; border-radius: 12px;
+    width: 42px; height: 42px; border-radius: 12px;
     display: inline-flex; align-items: center; justify-content: center;
     font-size: 18px; font-weight: 800; user-select: none; touch-action: manipulation;
-    transition: transform 0.08s, background-color 0.1s;
+    transition: transform 0.08s;
   }
   .step-btn:active { transform: scale(0.92); }
   .pin-label-tooltip {
@@ -44,9 +45,17 @@
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35) !important;
     white-space: nowrap !important;
   }
-  .pin-label-tooltip::before {
-    border-top-color: #1e293b !important;
+  .pin-label-pending {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+    border: 1.5px solid #fef2f2 !important;
   }
+  .pin-label-delivered {
+    background: #059669 !important;
+    color: #ffffff !important;
+    border: 1.5px solid #ecfdf5 !important;
+  }
+  .custom-div-pin { background: transparent; border: none; }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
@@ -57,12 +66,12 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 1.3 • Lên đơn nhanh & Thanh toán 1 chạm</p>
+      <p class="text-xs text-slate-500">Phiên bản 1.4 • Điều phối AI Zalo & Tuyến trực tuyến</p>
     </div>
     <div class="space-y-3">
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Tên đăng nhập</label>
-        <input id="login-user" class="inp" placeholder="admin / hung / mai" value="hung">
+        <input id="login-user" class="inp" placeholder="admin / hung / mai" value="admin">
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu</label>
@@ -72,8 +81,8 @@
     </div>
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
       <p class="font-bold text-slate-700">Tài khoản dùng thử (Mật khẩu: 123):</p>
-      <p>• <b>admin</b>: Quản trị Danh mục, Khách hàng, Giá riêng & Đối soát</p>
-      <p>• <b>hung</b>: Lái xe (Bản đồ + Lên đơn nhanh + Thanh toán 1 chạm)</p>
+      <p>• <b>admin</b>: AI đọc đơn Zalo, xếp chuyến, xem tuyến các xe online</p>
+      <p>• <b>hung</b>: Lái xe (Xem điểm đỏ cần giao, chụp ảnh quán, lên đơn)</p>
       <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến + Kiểm đếm tồn)</p>
     </div>
   </div>
@@ -88,14 +97,15 @@
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
           <span class="font-bold text-sm text-slate-900 truncate">Sổ Giao Hàng</span>
-          <span id="role-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Lái xe</span>
+          <span id="role-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Admin</span>
           <span id="net-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Online</span>
         </div>
         <p id="active-trip-banner" class="text-[11px] text-slate-500 truncate">Chưa có chuyến đang chạy</p>
       </div>
     </div>
     <div class="flex items-center gap-1.5">
-      <button type="button" onclick="openAiZaloPreview()" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold"><i class="fa-solid fa-robot mr-1"></i>AI Zalo</button>
+      <button type="button" id="sync-btn" onclick="manualCloudSync()" class="hidden px-2 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold" title="Đồng bộ dữ liệu Online"><i class="fa-solid fa-rotate"></i></button>
+      <button type="button" id="ai-zalo-btn" onclick="openAiZaloModal()" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-sm"><i class="fa-solid fa-robot mr-1"></i>AI Zalo</button>
       <button type="button" onclick="logout()" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center" title="Đăng xuất"><i class="fa-solid fa-right-from-bracket text-xs"></i></button>
     </div>
   </header>
@@ -104,10 +114,34 @@
   <main class="flex-1 pb-24">
     <!-- TAB 1: BẢN ĐỒ TRUNG TÂM -->
     <section id="tab-map" class="relative">
-      <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 flex items-center gap-1.5">
-        <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm tên hiển thị, cửa hàng, SĐT...">
-        <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i><span class="hidden sm:inline">Bản đồ Offline</span></button>
-        <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách</button>
+      <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 space-y-1.5">
+        <div class="flex items-center gap-1.5">
+          <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm tên hiển thị, cửa hàng, SĐT...">
+          <button type="button" id="btn-satellite" onclick="toggleMapLayer()" title="Chuyển bản đồ Vệ tinh / Đường phố" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-slate-700 border border-slate-200"><i class="fa-solid fa-satellite"></i></button>
+          <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i></button>
+          <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách</button>
+        </div>
+
+        <!-- Thanh lọc tuyến xe (Admin xem được tuyến các xe hiện hành; Lái xe xem tuyến của mình) -->
+        <div id="map-route-bar" class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span class="font-bold text-slate-600 shrink-0"><i class="fa-solid fa-route text-rose-600 mr-1"></i>Tuyến:</span>
+            <select id="map-trip-filter" onchange="renderMapMarkers()" class="bg-white border border-slate-300 rounded-lg px-2 py-0.5 font-bold text-slate-800 text-[11px] truncate max-w-[210px]"></select>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 text-[10px] font-bold">
+            <span class="flex items-center gap-1 text-rose-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span>Chờ giao</span>
+            <span class="flex items-center gap-1 text-emerald-600"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>Đã giao</span>
+          </div>
+        </div>
+
+        <!-- Banner thông báo đang kéo thả ghim -->
+        <div id="drag-pin-banner" class="hidden bg-amber-500 text-white px-3 py-2 rounded-xl flex items-center justify-between text-xs font-bold shadow-md">
+          <span><i class="fa-solid fa-arrows-up-down-left-right mr-1"></i>Kéo ghim đến đúng vị trí cửa hàng rồi bấm Lưu</span>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="cancelDragPin()" class="px-2.5 py-1 rounded-lg bg-white/20 text-white">Hủy</button>
+            <button type="button" onclick="confirmDragPin()" class="px-3 py-1 rounded-lg bg-white text-amber-800 font-extrabold">Lưu vị trí</button>
+          </div>
+        </div>
       </div>
       <div id="map"></div>
     </section>
@@ -137,8 +171,8 @@
 </div>
 
 <script type="module">
-import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice } from './services/database.js';
-import { normalizeAiZaloOrder } from './services/firebase.js';
+import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
+import { isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud, parseZaloOrdersWithGemini } from './services/firebase.js';
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -148,27 +182,115 @@ let store = loadStore();
 let currentUser = null;
 let map = null;
 let markersLayer = null;
+let routesLayer = null;
 let myLocationMarker = null;
+let osmLayer = null;
+let satelliteLayer = null;
+let isSatellite = false;
 
-// Chế độ thanh toán mặc định trên form lên đơn: 'cash' | 'bank' | 'debt'
+let draggingCustomerId = null;
+let draggingMarkerRef = null;
 let currentPayMode = 'cash';
+let syncIntervalId = null;
 
+const ROUTE_COLORS = ['#dc2626', '#2563eb', '#7c3aed', '#d97706', '#0891b2'];
 const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
 const todayISO = () => new Date().toISOString().slice(0, 10);
+
+async function persistAndSync() {
+  saveStore(store);
+  if (isCloudSyncEnabled(store)) {
+    await pushStateToCloud(store);
+  }
+}
+
+window.manualCloudSync = async () => {
+  if (!isCloudSyncEnabled(store)) return alert('Chưa cấu hình Firebase Database URL trong mục Cài đặt.');
+  const remote = await pullStateFromCloud(store);
+  if (remote) {
+    store = {
+      ...store,
+      ...remote,
+      settings: store.settings
+    };
+    saveStore(store);
+    refreshAll();
+    alert('Đã đồng bộ dữ liệu trực tuyến mới nhất!');
+  } else {
+    await pushStateToCloud(store);
+    alert('Đã đẩy dữ liệu lên đám mây!');
+  }
+};
+
+function startAutoCloudSync() {
+  clearInterval(syncIntervalId);
+  if (!isCloudSyncEnabled(store)) return;
+  syncIntervalId = setInterval(async () => {
+    if (!navigator.onLine || draggingCustomerId) return;
+    const remote = await pullStateFromCloud(store);
+    if (remote && remote.updatedAt) {
+      store = { ...store, ...remote, settings: store.settings };
+      saveStore(store);
+      refreshAll(false);
+    }
+  }, 15000); // Tự cập nhật mỗi 15 giây khi có mạng
+}
 
 function updateOnlineBadge() {
   const b = document.getElementById('net-badge');
   if (!b) return;
+  const cloud = isCloudSyncEnabled(store);
   if (navigator.onLine) {
-    b.textContent = 'Online';
+    b.textContent = cloud ? 'Online • Cloud' : 'Online';
     b.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
   } else {
     b.textContent = 'Offline (GPS OK)';
     b.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
   }
+  const syncBtn = document.getElementById('sync-btn');
+  if (syncBtn) syncBtn.classList.toggle('hidden', !cloud);
 }
 window.addEventListener('online', updateOnlineBadge);
 window.addEventListener('offline', updateOnlineBadge);
+
+// Nén ảnh cửa hàng xuống kích thước nhỏ (~20KB) để lưu nhẹ trên điện thoại và cloud
+window.handlePhotoUpload = (inputEl, previewImgId, hiddenInputId) => {
+  const file = inputEl.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const MAX_W = 320;
+      const scale = Math.min(1, MAX_W / img.width);
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+      document.getElementById(hiddenInputId).value = dataUrl;
+      const prev = document.getElementById(previewImgId);
+      if (prev) {
+        prev.src = dataUrl;
+        prev.classList.remove('hidden');
+      }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+window.viewFullPhoto = (photoUrl, title) => {
+  if (!photoUrl) return;
+  showModal(`
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm text-slate-900">Ảnh điểm bán: ${title}</h3>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <img src="${photoUrl}" class="w-full rounded-2xl object-contain max-h-[70vh] bg-slate-100">
+  `);
+};
 
 window.handleLogin = () => {
   const u = document.getElementById('login-user').value.trim();
@@ -180,12 +302,19 @@ window.handleLogin = () => {
   document.getElementById('main-app').classList.remove('hidden');
   const roleNames = { admin: 'Quản trị', driver: 'Lái xe', warehouse: 'Thủ kho' };
   document.getElementById('role-badge').textContent = `${roleNames[found.role]}: ${found.fullName}`;
+
+  // Nút AI Zalo ưu tiên nổi bật cho Admin
+  const aiBtn = document.getElementById('ai-zalo-btn');
+  if (aiBtn) aiBtn.classList.toggle('hidden', found.role !== 'admin');
+
   updateOnlineBadge();
   initMap();
   refreshAll();
+  startAutoCloudSync();
 };
 
 window.logout = () => {
+  clearInterval(syncIntervalId);
   currentUser = null;
   document.getElementById('main-app').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
@@ -211,12 +340,44 @@ function getActiveTrip() {
   return store.trips.find(t => ['loading', 'active', 'pending_reconciliation'].includes(t.status)) || null;
 }
 
-function refreshAll() {
-  store = loadStore();
+function updateMapTripFilterDropdown() {
+  const sel = document.getElementById('map-trip-filter');
+  if (!sel) return;
+  const prevVal = sel.value;
+  const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+
+  let opts = '';
+  if (currentUser?.role === 'admin') {
+    opts += `<option value="ALL">Tất cả xe hiện hành (${activeTrips.length} chuyến)</option>`;
+  }
+  activeTrips.forEach(t => {
+    const drv = store.users.find(u => u.userId === t.driverId);
+    const veh = store.vehicles.find(v => v.vehicleId === t.vehicleId);
+    opts += `<option value="${t.tripId}">${veh?.plateNumber || ''} - ${drv?.fullName || t.tripCode}</option>`;
+  });
+  if (!activeTrips.length) {
+    opts = `<option value="NONE">Chưa có chuyến đang chạy</option>`;
+  }
+  sel.innerHTML = opts;
+
+  if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
+    sel.value = prevVal;
+  } else if (currentUser?.role === 'driver') {
+    const myTrip = getActiveTrip();
+    if (myTrip) sel.value = myTrip.tripId;
+  }
+}
+
+function refreshAll(reloadLocal = true) {
+  if (reloadLocal) store = loadStore();
+  updateOnlineBadge();
   const active = getActiveTrip();
+  const pendingCount = store.orders.filter(o => o.status === 'pending').length;
   document.getElementById('active-trip-banner').textContent = active
-    ? `Chuyến: ${active.tripCode} (${active.status === 'active' ? 'Đang giao' : active.status === 'loading' ? 'Nhận hàng' : 'Chờ đối soát'})`
-    : 'Chưa có chuyến đang hoạt động';
+    ? `Chuyến: ${active.tripCode} • ${pendingCount} điểm chờ giao (Đỏ)`
+    : `${pendingCount} đơn chờ giao • Chưa có chuyến chạy`;
+
+  updateMapTripFilterDropdown();
   renderMapMarkers();
   renderTripsTab();
   renderOrdersTab();
@@ -224,15 +385,22 @@ function refreshAll() {
 }
 
 // ==========================================
-// 1. BẢN ĐỒ LEAFLET + NHÃN TÊN HIỂN THỊ TRÊN ĐẦU GHIM
+// 1. BẢN ĐỒ LEAFLET + ẢNH QUÁN + KÉO GHIM + LỘ TRÌNH XE
 // ==========================================
 function initMap() {
   if (map) return;
   map = L.map('map').setView([22.1580, 105.5925], 15);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap',
     maxZoom: 19
   }).addTo(map);
+
+  satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: '&copy; Esri Satellite',
+    maxZoom: 19
+  });
+
+  routesLayer = L.layerGroup().addTo(map);
   markersLayer = L.layerGroup().addTo(map);
 
   const locateBtn = L.control({ position: 'topleft' });
@@ -248,16 +416,42 @@ function initMap() {
   locateBtn.addTo(map);
 }
 
+window.toggleMapLayer = () => {
+  if (!map) return;
+  isSatellite = !isSatellite;
+  const btn = document.getElementById('btn-satellite');
+  if (isSatellite) {
+    map.removeLayer(osmLayer);
+    satelliteLayer.addTo(map);
+    btn.className = 'btn btn-amber shrink-0 !py-1.5 !px-2.5';
+  } else {
+    map.removeLayer(satelliteLayer);
+    osmLayer.addTo(map);
+    btn.className = 'btn btn-soft shrink-0 !py-1.5 !px-2.5 text-slate-700 border border-slate-200';
+  }
+};
+
 window.centerToMyGPS = () => {
   if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS');
-  navigator.geolocation.getCurrentPosition(pos => {
+  navigator.geolocation.getCurrentPosition(async pos => {
     const { latitude, longitude } = pos.coords;
-    map.setView([latitude, longitude], 16);
+    map.setView([latitude, longitude], 17);
     if (myLocationMarker) map.removeLayer(myLocationMarker);
     myLocationMarker = L.circleMarker([latitude, longitude], {
       radius: 8, color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.9
     }).addTo(map).bindPopup('Vị trí GPS hiện tại của bạn').openPopup();
-  }, () => alert('Không lấy được GPS, hãy bật Định vị (Location) trên điện thoại'));
+
+    // Lưu tọa độ lái xe lên đám mây để Admin ở nhà theo dõi
+    if (currentUser?.role === 'driver') {
+      store.driverLocations[currentUser.userId] = {
+        lat: latitude,
+        lng: longitude,
+        fullName: currentUser.fullName,
+        updatedAt: new Date().toISOString()
+      };
+      await persistAndSync();
+    }
+  }, () => alert('Không lấy được GPS, hãy bật Định vị (Location) trên điện thoại'), { enableHighAccuracy: true });
 };
 
 window.precacheCurrentMapArea = async () => {
@@ -288,41 +482,183 @@ window.precacheCurrentMapArea = async () => {
   alert(`Đã tải xong ${okCount} mảnh bản đồ quanh khu vực này vào bộ nhớ Offline!`);
 };
 
+function createPinIcon(status, stopNumber = null) {
+  // status: 'pending' (Đỏ) | 'delivered' (Xanh lá) | 'normal' (Xanh dương)
+  const bg = status === 'pending' ? '#dc2626' : status === 'delivered' ? '#059669' : '#2563eb';
+  const badge = stopNumber !== null
+    ? `<span style="position:absolute;top:-6px;right:-6px;background:#fef08a;color:#854d0e;border:1.5px solid #854d0e;border-radius:999px;width:18px;height:18px;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;">${stopNumber}</span>`
+    : '';
+  return L.divIcon({
+    className: 'custom-div-pin',
+    iconSize: [30, 36],
+    iconAnchor: [15, 36],
+    popupAnchor: [0, -34],
+    html: `
+      <div style="position:relative;width:30px;height:36px;display:flex;align-items:center;justify-content:center;">
+        <div style="width:28px;height:28px;border-radius:50% 50% 50% 0;background:${bg};transform:rotate(-45deg);border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">
+          <i class="fa-solid fa-store" style="color:#fff;font-size:11px;transform:rotate(45deg);"></i>
+        </div>
+        ${badge}
+      </div>
+    `
+  });
+}
+
 window.renderMapMarkers = () => {
-  if (!markersLayer) return;
+  if (!markersLayer || !routesLayer) return;
+  if (draggingCustomerId) return; // Không vẽ đè khi đang kéo ghim
   markersLayer.clearLayers();
+  routesLayer.clearLayers();
+
+  const selectedTripFilter = document.getElementById('map-trip-filter')?.value || 'ALL';
+  const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+  const tripsToDraw = selectedTripFilter === 'ALL'
+    ? activeTrips
+    : activeTrips.filter(t => t.tripId === selectedTripFilter);
+
+  // Bản đồ đánh dấu thứ tự giao hàng của từng khách trên tuyến
+  const customerRouteOrderMap = {}; // customerId -> { stopNo, tripCode, color }
+
+  tripsToDraw.forEach((trip, idx) => {
+    const color = ROUTE_COLORS[idx % ROUTE_COLORS.length];
+    const tripOrders = store.orders
+      .filter(o => o.tripId === trip.tripId && o.status !== 'cancelled')
+      .sort((a, b) => (a.routeSequence || 999) - (b.routeSequence || 999));
+
+    const latlngs = [];
+    const drvLoc = store.driverLocations?.[trip.driverId];
+    if (drvLoc?.lat && drvLoc?.lng) {
+      latlngs.push([drvLoc.lat, drvLoc.lng]);
+      const drv = store.users.find(u => u.userId === trip.driverId);
+      L.circleMarker([drvLoc.lat, drvLoc.lng], {
+        radius: 9, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1
+      }).addTo(routesLayer).bindTooltip(`Xe: ${drv?.fullName || trip.tripCode}`, { permanent: true, direction: 'bottom' });
+    }
+
+    tripOrders.forEach((o, orderIdx) => {
+      const cust = store.customers.find(c => c.customerId === o.customerId);
+      if (!cust) return;
+      latlngs.push([cust.latitude, cust.longitude]);
+      customerRouteOrderMap[cust.customerId] = {
+        stopNo: o.routeSequence || (orderIdx + 1),
+        tripCode: trip.tripCode,
+        color
+      };
+    });
+
+    if (latlngs.length >= 2) {
+      L.polyline(latlngs, {
+        color,
+        weight: 4,
+        opacity: 0.85,
+        dashArray: '8, 6'
+      }).addTo(routesLayer);
+    }
+  });
+
   const kw = (document.getElementById('map-search')?.value || '').toLowerCase().trim();
   const list = store.customers.filter(c => c.active && (!kw || `${c.displayName || ''} ${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(kw)));
 
   list.forEach(c => {
-    const marker = L.marker([c.latitude, c.longitude]).addTo(markersLayer);
-    const labelText = (c.displayName || c.name || '').trim();
+    const pendingOrders = store.orders.filter(o => o.customerId === c.customerId && o.status === 'pending');
+    const deliveredToday = store.orders.filter(o => o.customerId === c.customerId && o.status === 'delivered' && o.createdAt?.startsWith(todayISO()));
 
+    // Điểm có đơn chờ giao (kể cả bị bỏ qua từ chuyến trước) -> GIỮ MÀU ĐỎ
+    let pinStatus = 'normal';
+    if (pendingOrders.length > 0) pinStatus = 'pending';
+    else if (deliveredToday.length > 0) pinStatus = 'delivered';
+
+    const routeInfo = customerRouteOrderMap[c.customerId];
+    const marker = L.marker([c.latitude, c.longitude], {
+      icon: createPinIcon(pinStatus, routeInfo ? routeInfo.stopNo : null)
+    }).addTo(markersLayer);
+
+    const labelText = (c.displayName || c.name || '').trim();
     if (labelText) {
-      marker.bindTooltip(labelText, {
+      const tooltipExtra = pinStatus === 'pending' ? 'pin-label-pending' : pinStatus === 'delivered' ? 'pin-label-delivered' : '';
+      marker.bindTooltip(routeInfo ? `#${routeInfo.stopNo} ${labelText}` : labelText, {
         permanent: true,
         direction: 'top',
-        offset: [0, -34],
-        className: 'pin-label-tooltip'
+        offset: [0, -36],
+        className: `pin-label-tooltip ${tooltipExtra}`
       });
     }
 
     const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
     const totalDebt = custOrders.reduce((s, o) => s + (o.debtAmount || 0), 0);
+
+    const photoHtml = c.photo
+      ? `<img src="${c.photo}" onclick="window.viewFullPhoto('${c.photo}', '${labelText.replace(/'/g, '')}')" style="width:100%;height:96px;object-fit:cover;border-radius:10px;margin-bottom:6px;border:1px solid #cbd5e1;cursor:zoom-in;" title="Chạm để phóng to ảnh cửa hàng">`
+      : '';
+
+    const pendingBanner = pendingOrders.length > 0
+      ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:5px 7px;border-radius:8px;font-size:11px;font-weight:700;margin-bottom:6px;">
+          <i class="fa-solid fa-bell"></i> Có ${pendingOrders.length} đơn đang chờ giao!
+         </div>`
+      : '';
+
+    const primaryActionBtn = pendingOrders.length > 0
+      ? `<button onclick="window.openOrderForm('${c.customerId}', '${pendingOrders[0].orderId}')" style="flex:1;background:#dc2626;color:#fff;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:800;cursor:pointer">Giao đơn chờ</button>`
+      : `<button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">+ Lập đơn</button>`;
+
     marker.bindPopup(`
-      <div style="min-width:225px;font-family:'Be Vietnam Pro',sans-serif">
+      <div style="min-width:235px;max-width:260px;font-family:'Be Vietnam Pro',sans-serif">
+        ${photoHtml}
         <p style="font-weight:800;font-size:14px;color:#0f172a;margin:0 0 1px">${labelText}</p>
         ${c.name && c.name !== labelText ? `<p style="font-size:11px;color:#64748b;margin:0 0 3px">${c.name}</p>` : ''}
         <p style="font-size:11px;color:#475569;margin:0 0 4px">${c.phone || 'Chưa có SĐT'} • ${c.address || ''}</p>
-        <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:700;margin:0 0 8px">Công nợ: ${fmtVND(totalDebt)}</p>
-        <div style="display:flex;gap:5px">
-          <button onclick="window.openOrderForm('${c.customerId}')" style="flex:1;background:#2563eb;color:#fff;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">+ Lập đơn</button>
-          <button onclick="window.openEditCustomerModal('${c.customerId}')" style="background:#fef3c7;color:#92400e;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer">Sửa TT</button>
-          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:600;cursor:pointer">Lịch sử</button>
+        <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:700;margin:0 0 6px">Công nợ: ${fmtVND(totalDebt)}</p>
+        ${pendingBanner}
+        <div style="display:flex;gap:4px;margin-bottom:4px">
+          ${primaryActionBtn}
+          <a href="https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}" target="_blank" style="background:#ecfdf5;color:#047857;text-decoration:none;border-radius:9px;padding:7px 8px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;"><i class="fa-solid fa-diamond-turn-right"></i></a>
+        </div>
+        <div style="display:flex;gap:4px">
+          <button onclick="window.startDragCustomerPin('${c.customerId}')" style="flex:1;background:#fffbeb;color:#b45309;border:1px solid #fde68a;border-radius:8px;padding:5px 6px;font-size:10px;font-weight:700;cursor:pointer"><i class="fa-solid fa-arrows-up-down-left-right"></i> Dời ghim</button>
+          <button onclick="window.openEditCustomerModal('${c.customerId}')" style="flex:1;background:#f1f5f9;color:#334155;border:none;border-radius:8px;padding:5px 6px;font-size:10px;font-weight:700;cursor:pointer">Sửa / Ảnh</button>
+          <button onclick="window.openCustomerDetail('${c.customerId}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:8px;padding:5px 7px;font-size:10px;font-weight:600;cursor:pointer">Lịch sử</button>
         </div>
       </div>
     `);
   });
+};
+
+// Kéo thả ghim trên bản đồ để đặt vị trí chính xác hơn
+window.startDragCustomerPin = (customerId) => {
+  const c = store.customers.find(x => x.customerId === customerId);
+  if (!c || !map) return;
+  map.closePopup();
+  draggingCustomerId = customerId;
+  markersLayer.clearLayers();
+  document.getElementById('drag-pin-banner').classList.remove('hidden');
+
+  map.setView([c.latitude, c.longitude], 18);
+  draggingMarkerRef = L.marker([c.latitude, c.longitude], { draggable: true }).addTo(markersLayer);
+  draggingMarkerRef.bindTooltip(`Kéo ghim: ${c.displayName || c.name}`, { permanent: true, direction: 'top' });
+};
+
+window.cancelDragPin = () => {
+  draggingCustomerId = null;
+  draggingMarkerRef = null;
+  document.getElementById('drag-pin-banner').classList.add('hidden');
+  renderMapMarkers();
+};
+
+window.confirmDragPin = async () => {
+  if (!draggingCustomerId || !draggingMarkerRef) return;
+  const pos = draggingMarkerRef.getLatLng();
+  const idx = store.customers.findIndex(x => x.customerId === draggingCustomerId);
+  if (idx !== -1) {
+    const oldPos = { lat: store.customers[idx].latitude, lng: store.customers[idx].longitude };
+    store.customers[idx].latitude = Number(pos.lat.toFixed(6));
+    store.customers[idx].longitude = Number(pos.lng.toFixed(6));
+    appendAudit(store, currentUser.userId, 'MOVE_PIN', 'CUSTOMERS', draggingCustomerId, oldPos, pos);
+    await persistAndSync();
+  }
+  draggingCustomerId = null;
+  draggingMarkerRef = null;
+  document.getElementById('drag-pin-banner').classList.add('hidden');
+  renderMapMarkers();
 };
 
 window.openNewCustomerModal = () => {
@@ -333,6 +669,18 @@ window.openNewCustomerModal = () => {
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-2.5 text-xs">
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-blue-900"><i class="fa-solid fa-camera mr-1"></i>Ảnh mặt tiền cửa hàng (Giúp lái xe nhận diện)</span>
+          <label class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold cursor-pointer">
+            Chụp / Chọn ảnh
+            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'nc-photo-prev', 'nc-photo-data')">
+          </label>
+        </div>
+        <img id="nc-photo-prev" class="hidden w-full h-32 object-cover rounded-xl border border-blue-200">
+        <input type="hidden" id="nc-photo-data" value="">
+      </div>
+
       <div>
         <label class="block text-[10px] font-bold text-blue-700 mb-1">Tên hiển thị trên đầu ghim bản đồ (*)</label>
         <input id="nc-display" class="inp border-blue-300 font-bold" placeholder="VD: Cô Lan, Quán Bình Minh...">
@@ -347,9 +695,9 @@ window.openNewCustomerModal = () => {
         <input id="nc-lat" class="inp" value="${center.lat.toFixed(6)}" placeholder="Vĩ độ">
         <input id="nc-lng" class="inp" value="${center.lng.toFixed(6)}" placeholder="Kinh độ">
       </div>
-      <button type="button" onclick="getGPSForCustomer()" class="btn btn-soft w-full py-2.5"><i class="fa-solid fa-crosshairs text-blue-600"></i>Lấy tọa độ GPS vệ tinh (Chạy cả khi Offline)</button>
+      <button type="button" onclick="getGPSForCustomer()" class="btn btn-soft w-full py-2"><i class="fa-solid fa-crosshairs text-blue-600"></i>Lấy tọa độ GPS vệ tinh (Chạy cả khi Offline)</button>
       <input id="nc-note" class="inp" placeholder="Ghi chú giao hàng">
-      <button type="button" onclick="saveNewCustomer()" class="btn btn-primary w-full py-3">Lưu khách hàng & Lập đơn ngay</button>
+      <button type="button" onclick="saveNewCustomer()" class="btn btn-primary w-full py-3">Lưu khách hàng</button>
     </div>
   `);
 };
@@ -363,7 +711,7 @@ window.getGPSForCustomer = () => {
   }, () => alert('Không lấy được GPS, vui lòng bật vị trí trên điện thoại'), { enableHighAccuracy: true });
 };
 
-window.saveNewCustomer = () => {
+window.saveNewCustomer = async () => {
   const displayName = document.getElementById('nc-display').value.trim();
   const fullName = document.getElementById('nc-name').value.trim();
   if (!displayName && !fullName) return alert('Vui lòng nhập Tên hiển thị hoặc Tên cửa hàng');
@@ -375,18 +723,18 @@ window.saveNewCustomer = () => {
     address: document.getElementById('nc-addr').value.trim(),
     latitude: parseFloat(document.getElementById('nc-lat').value) || 22.158,
     longitude: parseFloat(document.getElementById('nc-lng').value) || 105.592,
+    photo: document.getElementById('nc-photo-data').value || '',
     note: document.getElementById('nc-note').value.trim(),
     createdBy: currentUser.userId,
     createdAt: new Date().toISOString(),
     active: true
   };
   store.customers.push(cust);
-  appendAudit(store, currentUser.userId, 'CREATE_CUSTOMER', 'CUSTOMERS', cust.customerId, null, cust);
-  saveStore(store);
+  appendAudit(store, currentUser.userId, 'CREATE_CUSTOMER', 'CUSTOMERS', cust.customerId, null, { name: cust.name });
+  await persistAndSync();
   closeModal();
   refreshAll();
-  if (map) map.setView([cust.latitude, cust.longitude], 16);
-  openOrderForm(cust.customerId);
+  if (map) map.setView([cust.latitude, cust.longitude], 17);
 };
 
 window.openEditCustomerModal = (customerId) => {
@@ -401,6 +749,18 @@ window.openEditCustomerModal = (customerId) => {
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-2.5 text-xs">
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-700"><i class="fa-solid fa-image mr-1"></i>Ảnh đại diện cửa hàng</span>
+          <label class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold cursor-pointer">
+            Đổi / Chụp ảnh
+            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ec-photo-prev', 'ec-photo-data')">
+          </label>
+        </div>
+        <img id="ec-photo-prev" src="${c.photo || ''}" class="${c.photo ? '' : 'hidden'} w-full h-32 object-cover rounded-xl border border-slate-200">
+        <input type="hidden" id="ec-photo-data" value="${c.photo || ''}">
+      </div>
+
       <div>
         <label class="block text-[10px] font-bold text-blue-700 mb-1">Tên hiển thị trên đầu ghim bản đồ (*)</label>
         <input id="ec-display" class="inp border-blue-300 font-bold" value="${c.displayName || c.name || ''}">
@@ -430,26 +790,24 @@ window.openEditCustomerModal = (customerId) => {
         <label class="block text-[10px] font-semibold text-slate-500 mb-1">Ghi chú giao hàng</label>
         <input id="ec-note" class="inp" value="${c.note || ''}">
       </div>
-      <div class="bg-slate-100 p-2.5 rounded-xl space-y-1">
-        <p class="text-[10px] font-bold text-slate-600"><i class="fa-solid fa-lock mr-1"></i>Tọa độ ghim bản đồ (Khóa chỉnh sửa để giữ chuẩn vị trí):</p>
-        <div class="grid grid-cols-2 gap-2">
-          <input class="inp !py-1 text-[11px]" value="Vĩ độ: ${c.latitude}" readonly>
-          <input class="inp !py-1 text-[11px]" value="Kinh độ: ${c.longitude}" readonly>
+      <div class="bg-slate-100 p-2.5 rounded-xl flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold text-slate-600"><i class="fa-solid fa-lock mr-1"></i>Tọa độ: ${c.latitude}, ${c.longitude}</p>
         </div>
+        <button type="button" onclick="closeModal(); startDragCustomerPin('${c.customerId}')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[11px]">Kéo ghim trên bản đồ</button>
       </div>
       <button type="button" onclick="saveEditCustomer('${c.customerId}')" class="btn btn-primary w-full py-3">Lưu thay đổi thông tin khách hàng</button>
     </div>
   `);
 };
 
-window.saveEditCustomer = (customerId) => {
+window.saveEditCustomer = async (customerId) => {
   const idx = store.customers.findIndex(x => x.customerId === customerId);
   if (idx === -1) return;
   const displayName = document.getElementById('ec-display').value.trim();
   const fullName = document.getElementById('ec-name').value.trim();
   if (!displayName && !fullName) return alert('Tên hiển thị không được để trống');
 
-  const oldCopy = structuredClone(store.customers[idx]);
   store.customers[idx] = {
     ...store.customers[idx],
     displayName: displayName || fullName,
@@ -457,12 +815,29 @@ window.saveEditCustomer = (customerId) => {
     phone: document.getElementById('ec-phone').value.trim(),
     address: document.getElementById('ec-addr').value.trim(),
     note: document.getElementById('ec-note').value.trim(),
+    photo: document.getElementById('ec-photo-data').value || '',
     active: document.getElementById('ec-active').value === 'true',
     updatedAt: new Date().toISOString()
   };
-  appendAudit(store, currentUser.userId, 'EDIT_CUSTOMER', 'CUSTOMERS', customerId, oldCopy, store.customers[idx]);
-  saveStore(store);
+  appendAudit(store, currentUser.userId, 'EDIT_CUSTOMER', 'CUSTOMERS', customerId, null, { name: fullName });
+  await persistAndSync();
   closeModal();
+  refreshAll();
+};
+
+window.deleteCustomer = async (customerId) => {
+  const c = store.customers.find(x => x.customerId === customerId);
+  if (!c) return;
+  const hasOrders = store.orders.some(o => o.customerId === customerId);
+  const msg = hasOrders
+    ? `Khách hàng "${c.displayName || c.name}" đã có lịch sử đơn hàng. Bạn nên chuyển Trạng thái sang "Ngừng hoạt động" thay vì xóa hẳn.\n\nVẫn tiếp tục XÓA HẲN khách hàng này?`
+    : `Xác nhận xóa khách hàng "${c.displayName || c.name}" khỏi danh mục?`;
+  if (!confirm(msg)) return;
+
+  store.customers = store.customers.filter(x => x.customerId !== customerId);
+  store.customerPrices = store.customerPrices.filter(cp => cp.customerId !== customerId);
+  appendAudit(store, currentUser.userId, 'DELETE_CUSTOMER', 'CUSTOMERS', customerId, { name: c.name }, null);
+  await persistAndSync();
   refreshAll();
 };
 
@@ -473,24 +848,24 @@ window.openCustomerDetail = (customerId) => {
   showModal(`
     <div class="flex items-center justify-between">
       <div>
-        <h3 class="font-bold text-sm text-slate-900">${c.displayName || c.name} <span class="text-xs font-normal text-slate-500">(${c.name})</span></h3>
+        <h3 class="font-bold text-sm text-slate-900">${c.displayName || c.name}</h3>
         <p class="text-[11px] text-slate-500">${c.phone || ''} • ${c.address || ''}</p>
       </div>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
+    ${c.photo ? `<img src="${c.photo}" class="w-full h-36 object-cover rounded-xl border border-slate-200">` : ''}
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-center justify-between text-xs">
       <span class="font-semibold text-amber-900">Tổng công nợ khách hàng:</span>
       <span class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</span>
     </div>
-    <div class="space-y-2 max-h-72 overflow-y-auto">
+    <div class="space-y-2 max-h-60 overflow-y-auto">
       ${orders.length ? orders.map(o => `
         <div class="card p-2.5 text-xs space-y-1">
           <div class="flex justify-between font-bold">
-            <span>Đơn ${o.orderId.slice(-5).toUpperCase()} (${o.createdAt.slice(0, 10)})</span>
-            <span class="text-blue-700">Tiền hàng: ${fmtVND(o.deliveredTotal)}</span>
+            <span>${o.status === 'pending' ? '🔴 ĐƠN CHỜ GIAO' : '🟢 Đã giao'} (${o.createdAt.slice(0, 10)})</span>
+            <span class="text-blue-700">${fmtVND(o.deliveredTotal)}</span>
           </div>
           <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b> ${i.unitSnapshot}`).join(', ')}</p>
-          <p class="text-[11px] text-slate-500">TM: ${fmtVND(o.cashPaid)} • CK chủ kho: ${fmtVND(o.transferPaid)} • Nợ đơn: <b class="text-rose-600">${fmtVND(o.debtAmount)}</b> ${o.oldDebtCollected ? `• Thu nợ cũ: <b class="text-emerald-600">${fmtVND(o.oldDebtCollected)}</b>` : ''}</p>
         </div>
       `).join('') : '<p class="text-xs text-slate-400 text-center py-4">Chưa có lịch sử giao dịch</p>'}
     </div>
@@ -502,7 +877,229 @@ window.openCustomerDetail = (customerId) => {
 };
 
 // ==========================================
-// 2. QUẢN LÝ CHUYẾN GIAO & TỒN TRÊN XE
+// 2. AI ĐỌC TIN NHẮN ZALO & XẾP TUYẾN VÀO CHUYẾN (ADMIN)
+// ==========================================
+window.openAiZaloModal = () => {
+  const pendingOrders = store.orders.filter(o => o.status === 'pending');
+  const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <h3 class="font-bold text-sm text-indigo-800"><i class="fa-solid fa-robot mr-1.5"></i>AI Đọc Đơn Zalo & Điều Phối Chuyến</h3>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="space-y-3 text-xs">
+      <!-- Bước 1: Dán tin nhắn Zalo -->
+      <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-indigo-900">1. Dán tin nhắn đặt hàng từ Zalo</span>
+          <button onclick="openCloudAiSettingsModal()" class="text-[11px] font-bold text-indigo-700 underline">Cài API Key</button>
+        </div>
+        <textarea id="ai-zalo-raw" rows="3" class="inp bg-white text-xs" placeholder="VD: Cô Lan lấy 10 bình 20L, quán Bình Minh đặt 5 thùng suối 500ml và 4 túi đá..."></textarea>
+        <button type="button" id="btn-run-gemini" onclick="runGeminiZaloParser()" class="btn btn-primary w-full py-2.5">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>AI Bóc tách đơn hàng
+        </button>
+      </div>
+
+      <!-- Kết quả AI vừa bóc tách -->
+      <div id="ai-parsed-result" class="space-y-2"></div>
+
+      <!-- Bước 2: Danh sách đơn chờ giao (Màu đỏ) & Gán vào chuyến xe -->
+      <div class="card p-3 space-y-2.5 border-rose-200">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-rose-700"><i class="fa-solid fa-circle-dot mr-1"></i>2. Điểm chờ giao trên bản đồ (${pendingOrders.length})</span>
+          <span class="text-[10px] text-slate-500">Bỏ qua sẽ giữ màu đỏ giao sau</span>
+        </div>
+
+        ${pendingOrders.length ? `
+          <div class="space-y-1.5 max-h-44 overflow-y-auto">
+            ${pendingOrders.map(o => {
+              const cust = store.customers.find(c => c.customerId === o.customerId);
+              const weight = (o.items || []).reduce((s, it) => {
+                const pr = store.products.find(p => p.productId === it.productId);
+                return s + (Number(pr?.weightKg || 0) * Number(it.quantityOrdered || 0));
+              }, 0);
+              const assignedTrip = store.trips.find(t => t.tripId === o.tripId);
+              return `
+                <label class="flex items-start gap-2 p-2 rounded-xl bg-rose-50/60 border border-rose-200 cursor-pointer">
+                  <input type="checkbox" class="pending-ord-chk mt-1" value="${o.orderId}" data-weight="${weight}" onchange="recalcSelectedAssignWeight()" checked>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex justify-between">
+                      <span class="font-bold text-slate-900">${cust?.displayName || cust?.name || 'Khách'}</span>
+                      <span class="text-[10px] font-bold text-slate-600">~${weight} kg</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityOrdered}</b>`).join(', ')}</p>
+                    <p class="text-[10px] font-semibold ${assignedTrip ? 'text-blue-700' : 'text-amber-700'}">
+                      ${assignedTrip ? `Đã gán: ${assignedTrip.tripCode} (Thứ tự #${o.routeSequence || '-'})` : 'Chưa gán chuyến'}
+                    </p>
+                  </div>
+                </label>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="bg-slate-100 p-2.5 rounded-xl space-y-2">
+            <div class="flex justify-between text-[11px]">
+              <span>Tổng tải trọng các đơn đã chọn:</span>
+              <span id="selected-assign-weight" class="font-extrabold text-blue-700">0 kg</span>
+            </div>
+            <div class="flex gap-1.5">
+              <select id="assign-target-trip" class="inp !py-1.5 font-bold bg-white">
+                ${activeTrips.length
+                  ? activeTrips.map(t => {
+                      const drv = store.users.find(u => u.userId === t.driverId);
+                      const veh = store.vehicles.find(v => v.vehicleId === t.vehicleId);
+                      return `<option value="${t.tripId}">${veh?.plateNumber} (${drv?.fullName}) - Tải ${veh?.maxWeightKg || 1500}kg</option>`;
+                    }).join('')
+                  : '<option value="">-- Chưa có chuyến chạy (Tạo bên tab Chuyến) --</option>'
+                }
+              </select>
+              <button type="button" onclick="confirmAssignOrdersToTrip()" class="btn btn-rose shrink-0 !py-1.5">Xếp tuyến</button>
+            </div>
+          </div>
+        ` : '<p class="text-[11px] text-slate-400 text-center py-2">Hiện không có điểm nào đang chờ giao</p>'}
+      </div>
+    </div>
+  `);
+  window.recalcSelectedAssignWeight();
+};
+
+window.runGeminiZaloParser = async () => {
+  const raw = document.getElementById('ai-zalo-raw').value.trim();
+  if (!raw) return alert('Hãy dán nội dung tin nhắn Zalo trước');
+  const btn = document.getElementById('btn-run-gemini');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang phân tích...';
+
+  try {
+    const parsedList = await parseZaloOrdersWithGemini(raw, store);
+    if (!Array.isArray(parsedList) || !parsedList.length) {
+      alert('AI không tìm thấy đơn hàng nào trong đoạn tin nhắn trên.');
+      return;
+    }
+
+    let createdCount = 0;
+    parsedList.forEach(entry => {
+      let cust = store.customers.find(c => c.customerId === entry.matchedCustomerId);
+      if (!cust && entry.customerNameRaw) {
+        const center = map ? map.getCenter() : { lat: 22.158, lng: 105.592 };
+        cust = {
+          customerId: uid('c'),
+          displayName: entry.customerNameRaw,
+          name: entry.customerNameRaw,
+          phone: entry.phoneRaw || '',
+          address: entry.addressRaw || 'Chưa cập nhật địa chỉ',
+          latitude: Number((center.lat + (Math.random() - 0.5) * 0.004).toFixed(6)),
+          longitude: Number((center.lng + (Math.random() - 0.5) * 0.004).toFixed(6)),
+          photo: '',
+          note: 'Tạo tự động từ AI Zalo',
+          createdBy: currentUser.userId,
+          createdAt: new Date().toISOString(),
+          active: true
+        };
+        store.customers.push(cust);
+      }
+
+      const items = [];
+      let total = 0;
+      (entry.items || []).forEach(it => {
+        const prod = store.products.find(p => p.productId === it.productId);
+        const qty = Number(it.quantity) || 0;
+        if (prod && qty > 0) {
+          const eff = getEffectivePrice(store, cust.customerId, prod.productId);
+          total += qty * eff.price;
+          items.push({
+            productId: prod.productId,
+            productNameSnapshot: prod.name,
+            unitSnapshot: prod.unit,
+            quantityOrdered: qty,
+            quantityDelivered: qty,
+            unitPrice: eff.price,
+            lineDeliveredTotal: qty * eff.price
+          });
+        }
+      });
+
+      if (cust && items.length) {
+        store.orders.unshift({
+          orderId: uid('ord'),
+          tripId: null,
+          customerId: cust.customerId,
+          driverId: null,
+          createdAt: new Date().toISOString(),
+          status: 'pending', // Hiển thị ghim màu ĐỎ trên bản đồ
+          items,
+          orderedTotal: total,
+          deliveredTotal: total,
+          cashPaid: 0,
+          transferPaid: 0,
+          debtAmount: total,
+          note: entry.note || 'Đơn từ AI Zalo'
+        });
+        createdCount++;
+      }
+    });
+
+    await persistAndSync();
+    refreshAll();
+    openAiZaloModal();
+    alert(`AI đã bóc tách và đưa ${createdCount} đơn hàng lên bản đồ (Ghim màu đỏ)!`);
+  } catch (err) {
+    alert(err.message || 'Lỗi khi gọi AI bóc tách');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>AI Bóc tách đơn hàng';
+  }
+};
+
+window.recalcSelectedAssignWeight = () => {
+  const chks = document.querySelectorAll('.pending-ord-chk:checked');
+  let totalW = 0;
+  chks.forEach(c => { totalW += Number(c.dataset.weight || 0); });
+  const el = document.getElementById('selected-assign-weight');
+  if (el) el.textContent = `${totalW} kg`;
+};
+
+window.confirmAssignOrdersToTrip = async () => {
+  const tripId = document.getElementById('assign-target-trip')?.value;
+  if (!tripId) return alert('Vui lòng tạo chuyến giao xe trước khi xếp tuyến!');
+  const selectedIds = [...document.querySelectorAll('.pending-ord-chk:checked')].map(c => c.value);
+  if (!selectedIds.length) return alert('Hãy tích chọn ít nhất 1 đơn hàng để xếp vào chuyến.');
+
+  const trip = store.trips.find(t => t.tripId === tripId);
+  const stopsToSort = selectedIds.map(oid => {
+    const ord = store.orders.find(o => o.orderId === oid);
+    const cust = store.customers.find(c => c.customerId === ord.customerId);
+    return {
+      orderId: oid,
+      latitude: cust?.latitude || 22.158,
+      longitude: cust?.longitude || 105.592
+    };
+  });
+
+  const drvLoc = store.driverLocations?.[trip.driverId];
+  const orderedStops = optimizeRouteSequence(drvLoc ? { lat: drvLoc.lat, lng: drvLoc.lng } : null, stopsToSort);
+
+  orderedStops.forEach((st, idx) => {
+    const ord = store.orders.find(o => o.orderId === st.orderId);
+    if (ord) {
+      ord.tripId = tripId;
+      ord.driverId = trip.driverId;
+      ord.routeSequence = idx + 1;
+    }
+  });
+
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+  const sel = document.getElementById('map-trip-filter');
+  if (sel) sel.value = tripId;
+  switchTab('map');
+};
+
+// ==========================================
+// 3. QUẢN LÝ CHUYẾN GIAO & NGUỒN HÀNG (ẨN GỌN)
 // ==========================================
 function renderTripsTab() {
   const el = document.getElementById('tab-trips');
@@ -588,7 +1185,7 @@ function renderTripsTab() {
   el.innerHTML = html;
 }
 
-window.createTrip = () => {
+window.createTrip = async () => {
   const driverId = document.getElementById('tr-driver').value;
   const vehicleId = document.getElementById('tr-vehicle').value;
   const dateStr = todayISO();
@@ -603,7 +1200,7 @@ window.createTrip = () => {
   };
   store.trips.unshift(trip);
   appendAudit(store, currentUser.userId, 'CREATE_TRIP', 'TRIPS', trip.tripId, null, trip);
-  saveStore(store);
+  await persistAndSync();
   refreshAll();
   openLoadWarehouseModal(trip.tripId);
 };
@@ -630,14 +1227,37 @@ window.openLoadWarehouseModal = (tripId) => {
           </div>
         </div>
       `).join('')}
+
+      <!-- Nguồn hàng thu gọn mặc định là Kho chính (Mở rộng khi cần lấy hàng từ cửa hàng vệ tinh) -->
+      <details class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-[11px]">
+        <summary class="cursor-pointer font-semibold text-slate-500 select-none">
+          <i class="fa-solid fa-warehouse mr-1"></i>Nguồn hàng: Mặc định Kho chính (Chạm nếu lấy từ kho/cửa hàng khác)
+        </summary>
+        <div class="grid grid-cols-2 gap-2 pt-2">
+          <div>
+            <label class="text-[10px] text-slate-500">Nơi xuất hàng</label>
+            <select id="ld-source" class="inp !py-1 bg-white">
+              ${store.sources.map(s => `<option value="${s.sourceId}">${s.name}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-500">Đơn giá nhập chéo (nếu có)</label>
+            <input type="number" min="0" id="ld-source-price" placeholder="0" class="inp !py-1 bg-white">
+          </div>
+        </div>
+      </details>
+
       <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-primary w-full py-3 mt-1">Xác nhận ghi vào sổ kho xe</button>
     </div>
   `);
 };
 
-window.saveWarehouseLoad = (tripId) => {
+window.saveWarehouseLoad = async (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   const movType = trip.status === 'loading' ? 'load' : 'restock';
+  const sourceId = document.getElementById('ld-source')?.value || 'src-main';
+  const sourceUnitCost = Number(document.getElementById('ld-source-price')?.value || 0);
+
   store.products.filter(p => p.active).forEach(p => {
     const qty = Number(document.getElementById('ld-' + p.productId)?.value || 0);
     if (qty > 0) {
@@ -647,34 +1267,36 @@ window.saveWarehouseLoad = (tripId) => {
         productId: p.productId,
         type: movType,
         quantity: qty,
+        sourceId,
+        sourceUnitCost,
         createdBy: currentUser.userId,
         createdAt: new Date().toISOString()
       });
     }
   });
-  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD', 'TRIPS', tripId, null, { movType });
-  saveStore(store);
+  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD', 'TRIPS', tripId, null, { movType, sourceId });
+  await persistAndSync();
   closeModal();
   refreshAll();
 };
 
-window.startTrip = (tripId) => {
+window.startTrip = async (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   trip.status = 'active';
-  saveStore(store);
+  await persistAndSync();
   refreshAll();
 };
 
-window.requestReconcile = (tripId) => {
+window.requestReconcile = async (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   trip.status = 'pending_reconciliation';
   trip.endAt = new Date().toISOString();
-  saveStore(store);
+  await persistAndSync();
   switchTab('admin');
 };
 
 // ==========================================
-// 3. BỘ ĐIỀU KHIỂN CHẠM 1 LẦN + NHẤN GIỮ AUTO TĂNG/GIẢM
+// 4. BỘ ĐIỀU KHIỂN CHẠM 1 LẦN + NHẤN GIỮ AUTO TĂNG/GIẢM
 // ==========================================
 let holdTimer = null;
 let holdInterval = null;
@@ -706,7 +1328,7 @@ window.stopHoldStep = () => {
 };
 
 // ==========================================
-// 4. LÊN ĐƠN GỌN GÀNG (1 DÒNG SỐ LƯỢNG + THANH TOÁN MẶC ĐỊNH = GIÁ TRỊ ĐƠN)
+// 5. LÊN ĐƠN GỌN GÀNG + HOÀN HÀNG HỢP LÝ
 // ==========================================
 window.setOrderPayMode = (mode) => {
   currentPayMode = mode;
@@ -732,8 +1354,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
   const cust = store.customers.find(c => c.customerId === customerId);
   const existing = editOrderId ? store.orders.find(o => o.orderId === editOrderId) : null;
 
-  // Xác định chế độ thanh toán ban đầu khi mở đơn
-  if (existing) {
+  if (existing && existing.status === 'delivered') {
     if (existing.transferPaid > 0 && existing.cashPaid === 0 && existing.debtAmount === 0) currentPayMode = 'bank';
     else if (existing.debtAmount > 0 && existing.cashPaid === 0 && existing.transferPaid === 0) currentPayMode = 'debt';
     else currentPayMode = 'cash';
@@ -744,14 +1365,18 @@ window.openOrderForm = (customerId, editOrderId = null) => {
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
       <div>
-        <span class="text-[10px] font-bold text-blue-600 uppercase">${existing ? 'Chỉnh sửa đơn hàng' : 'Lên đơn giao hàng'}</span>
+        <span class="text-[10px] font-bold ${existing?.status === 'pending' ? 'text-rose-600' : 'text-blue-600'} uppercase">
+          ${existing?.status === 'pending' ? 'Xác nhận giao đơn đặt trước' : existing ? 'Chỉnh sửa đơn hàng' : 'Lên đơn giao hàng'}
+        </span>
         <h3 class="font-bold text-base text-slate-900">${cust.displayName || cust.name}</h3>
       </div>
-      <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      <div class="flex items-center gap-1.5">
+        ${existing && existing.status === 'delivered' ? `<button type="button" onclick="openReturnOrderModal('${existing.orderId}')" class="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold"><i class="fa-solid fa-rotate-left mr-1"></i>Hoàn hàng</button>` : ''}
+        <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
     </div>
 
     <div class="space-y-3 text-xs">
-      <!-- Danh sách mặt hàng: 1 dòng nhập số lượng duy nhất -->
       <div class="space-y-2 max-h-[42vh] overflow-y-auto pr-0.5">
         ${store.products.filter(p => p.active).map(p => {
           const oldItem = existing?.items?.find(i => i.productId === p.productId);
@@ -788,14 +1413,12 @@ window.openOrderForm = (customerId, editOrderId = null) => {
         }).join('')}
       </div>
 
-      <!-- Khối tiền hàng & Thanh toán 1 chạm -->
       <div class="bg-slate-100 rounded-2xl p-3 space-y-2.5">
         <div class="flex justify-between items-center">
           <span class="font-bold text-slate-800 text-xs">Tổng tiền đơn hàng:</span>
           <span id="ord-total-display" class="text-blue-700 font-extrabold text-lg">0 đ</span>
         </div>
 
-        <!-- 3 nút chọn nhanh 1 chạm -->
         <div class="grid grid-cols-3 gap-1.5">
           <button type="button" id="pm-btn-cash" onclick="setOrderPayMode('cash')" class="py-2 px-2 rounded-xl font-bold text-[11px] bg-emerald-600 text-white shadow-sm">
             <i class="fa-solid fa-money-bill-wave mr-1"></i>Tiền mặt đủ
@@ -825,7 +1448,6 @@ window.openOrderForm = (customerId, editOrderId = null) => {
         </div>
       </div>
 
-      <!-- MỤC THU NỢ CŨ TÁCH BIỆT -->
       <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
         <p class="text-[11px] font-bold text-emerald-900"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Thu tiền nợ cũ của khách (nếu có)</p>
         <div class="grid grid-cols-2 gap-2">
@@ -847,8 +1469,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
     </div>
   `);
 
-  // Nếu mở đơn cũ thì giữ nguyên số tiền cũ; nếu lên đơn mới thì tự động điền mặc định = 100% giá trị đơn
-  if (existing) {
+  if (existing && existing.status === 'delivered') {
     window.setOrderPayMode(currentPayMode);
     document.getElementById('pay-cash').value = existing.cashPaid;
     document.getElementById('pay-bank').value = existing.transferPaid;
@@ -903,7 +1524,7 @@ window.recalcOrderModal = (autoFillByMode = true) => {
   }
 };
 
-window.saveOrder = (customerId, editOrderId) => {
+window.saveOrder = async (customerId, editOrderId) => {
   const active = getActiveTrip();
   const items = [];
   let totalAmount = 0;
@@ -936,9 +1557,11 @@ window.saveOrder = (customerId, editOrderId) => {
 
   if (editOrderId) {
     const idx = store.orders.findIndex(o => o.orderId === editOrderId);
-    const oldCopy = structuredClone(store.orders[idx]);
     store.orders[idx] = {
       ...store.orders[idx],
+      tripId: store.orders[idx].tripId || active.tripId,
+      driverId: currentUser.userId,
+      status: 'delivered', // Khi giao xong chuyển ghim từ Đỏ sang Xanh lá
       items,
       orderedTotal: totalAmount,
       deliveredTotal: totalAmount,
@@ -951,7 +1574,7 @@ window.saveOrder = (customerId, editOrderId) => {
       note,
       updatedAt: new Date().toISOString()
     };
-    appendAudit(store, currentUser.userId, 'EDIT_ORDER', 'ORDERS', editOrderId, oldCopy, store.orders[idx]);
+    appendAudit(store, currentUser.userId, 'DELIVER_ORDER', 'ORDERS', editOrderId, null, { totalAmount });
   } else {
     const order = {
       orderId: uid('ord'),
@@ -972,10 +1595,99 @@ window.saveOrder = (customerId, editOrderId) => {
       note
     };
     store.orders.unshift(order);
-    appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', order.orderId, null, order);
+    appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', order.orderId, null, { totalAmount });
   }
 
-  saveStore(store);
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+};
+
+// Nghiệp vụ Hoàn hàng hợp lý & gọn nhẹ
+window.openReturnOrderModal = (orderId) => {
+  const ord = store.orders.find(o => o.orderId === orderId);
+  if (!ord) return;
+  const cust = store.customers.find(c => c.customerId === ord.customerId);
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-amber-700 uppercase">Ghi nhận khách hoàn trả hàng</span>
+        <h3 class="font-bold text-sm text-slate-900">${cust?.displayName || cust?.name}</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2.5 text-xs">
+      ${ord.items.map(it => `
+        <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+          <div>
+            <p class="font-bold text-slate-800">${it.productNameSnapshot}</p>
+            <p class="text-[11px] text-slate-500">Đã giao: <b>${it.quantityDelivered}</b> ${it.unitSnapshot} • Giá: ${fmtVND(it.unitPrice)}</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] text-slate-500">Trả lại:</span>
+            <input type="number" min="0" max="${it.quantityDelivered}" value="0" id="ret-${it.productId}" class="inp !w-16 text-center font-bold bg-white">
+          </div>
+        </div>
+      `).join('')}
+
+      <details class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-[11px]">
+        <summary class="cursor-pointer font-semibold text-slate-500 select-none">
+          <i class="fa-solid fa-warehouse mr-1"></i>Trả về nguồn: Mặc định Kho chính (Chạm nếu trả kho khác)
+        </summary>
+        <div class="pt-2">
+          <select id="ret-source" class="inp !py-1 bg-white">
+            ${store.sources.map(s => `<option value="${s.sourceId}">${s.name}</option>`).join('')}
+          </select>
+        </div>
+      </details>
+
+      <input id="ret-note" class="inp" placeholder="Lý do hoàn hàng (VD: Móp vỏ, đổi ý...)">
+      <button type="button" onclick="confirmReturnOrder('${ord.orderId}')" class="btn btn-amber w-full py-3">Xác nhận hoàn hàng & Trừ tiền đơn</button>
+    </div>
+  `);
+};
+
+window.confirmReturnOrder = async (orderId) => {
+  const ord = store.orders.find(o => o.orderId === orderId);
+  if (!ord) return;
+  const returnSourceId = document.getElementById('ret-source')?.value || 'src-main';
+  const retNote = document.getElementById('ret-note')?.value.trim() || '';
+  let hasReturn = false;
+
+  ord.items.forEach(it => {
+    const retQty = Math.min(it.quantityDelivered, Math.max(0, Number(document.getElementById('ret-' + it.productId)?.value || 0)));
+    if (retQty > 0) {
+      hasReturn = true;
+      it.quantityDelivered -= retQty;
+      it.quantityReturned = (it.quantityReturned || 0) + retQty;
+      it.lineDeliveredTotal = it.quantityDelivered * it.unitPrice;
+
+      // Cộng lại hàng nhận hoàn lên xe và ghi nhận đúng nguồn trả về
+      store.inventoryMovements.push({
+        movementId: uid('mov'),
+        tripId: ord.tripId,
+        productId: it.productId,
+        type: 'customer_return',
+        quantity: retQty,
+        sourceId: returnSourceId,
+        note: retNote,
+        createdBy: currentUser.userId,
+        createdAt: new Date().toISOString()
+      });
+    }
+  });
+
+  if (!hasReturn) return alert('Vui lòng nhập số lượng hàng hoàn trả lớn hơn 0');
+
+  const newTotal = ord.items.reduce((s, it) => s + it.lineDeliveredTotal, 0);
+  ord.deliveredTotal = newTotal;
+  if (ord.cashPaid > newTotal) ord.cashPaid = newTotal;
+  if (ord.transferPaid > newTotal) ord.transferPaid = newTotal;
+  ord.debtAmount = Math.max(0, newTotal - ord.cashPaid - ord.transferPaid);
+  ord.note = [ord.note, retNote ? `Hoàn: ${retNote}` : 'Có hoàn hàng'].filter(Boolean).join(' | ');
+
+  appendAudit(store, currentUser.userId, 'RETURN_ORDER', 'ORDERS', orderId, null, { newTotal, returnSourceId });
+  await persistAndSync();
   closeModal();
   refreshAll();
 };
@@ -985,24 +1697,34 @@ function renderOrdersTab() {
   el.innerHTML = `
     <div class="flex items-center justify-between">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Danh sách đơn hàng (${store.orders.length})</h3>
-      <span class="text-[11px] text-slate-500">Chạm "Sửa đơn" để điều chỉnh</span>
+      <span class="text-[11px] text-slate-500">Đỏ: Chờ giao • Xanh: Đã giao</span>
     </div>
     <div class="space-y-2.5">
       ${store.orders.length ? store.orders.map(o => {
         const cust = store.customers.find(c => c.customerId === o.customerId);
+        const isPending = o.status === 'pending';
         return `
-          <div class="card p-3 space-y-1.5 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-slate-900">${cust?.displayName || cust?.name || 'Khách lẻ'}</span>
-              <button onclick="openOrderForm('${o.customerId}', '${o.orderId}')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold text-[11px]"><i class="fa-solid fa-pen mr-1"></i>Sửa đơn</button>
+          <div class="card p-3 space-y-1.5 text-xs ${isPending ? 'border-rose-300 bg-rose-50/30' : ''}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-700'}">
+                  ${isPending ? 'CHỜ GIAO' : 'ĐÃ GIAO'}
+                </span>
+                <span class="font-bold text-slate-900 truncate">${cust?.displayName || cust?.name || 'Khách lẻ'}</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                ${!isPending ? `<button onclick="openReturnOrderModal('${o.orderId}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px]">Hoàn</button>` : ''}
+                <button onclick="openOrderForm('${o.customerId}', '${o.orderId}')" class="px-2.5 py-1 rounded-lg ${isPending ? 'bg-rose-600 text-white' : 'bg-blue-50 text-blue-700'} font-semibold text-[11px]">
+                  ${isPending ? 'Giao ngay' : 'Sửa'}
+                </button>
+              </div>
             </div>
             <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b> <span class="text-slate-400">${i.unitSnapshot}</span>`).join(' • ')}</p>
             <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] pt-1 border-t border-slate-100">
               <span>Tiền hàng: <b class="text-blue-700">${fmtVND(o.deliveredTotal)}</b></span>
               ${o.cashPaid > 0 ? `<span class="text-emerald-700">TM: <b>${fmtVND(o.cashPaid)}</b></span>` : ''}
-              ${o.transferPaid > 0 ? `<span class="text-indigo-700">CK chủ kho: <b>${fmtVND(o.transferPaid)}</b></span>` : ''}
-              ${o.debtAmount > 0 ? `<span class="text-rose-600">Nợ đơn: <b>${fmtVND(o.debtAmount)}</b></span>` : ''}
-              ${o.oldDebtCollected ? `<span class="text-emerald-700 font-bold">+ Thu nợ cũ: ${fmtVND(o.oldDebtCollected)}</span>` : ''}
+              ${o.transferPaid > 0 ? `<span class="text-indigo-700">CK: <b>${fmtVND(o.transferPaid)}</b></span>` : ''}
+              ${o.debtAmount > 0 ? `<span class="text-rose-600">Nợ: <b>${fmtVND(o.debtAmount)}</b></span>` : ''}
             </div>
           </div>
         `;
@@ -1012,8 +1734,38 @@ function renderOrdersTab() {
 }
 
 // ==========================================
-// 5. QUẢN TRỊ DANH MỤC KHÁCH HÀNG, SẢN PHẨM, ĐVT & ĐỐI SOÁT
+// 6. QUẢN TRỊ DANH MỤC (CÓ XÓA + TRẠNG THÁI), CÀI ĐẶT CLOUD/AI & ĐỐI SOÁT
 // ==========================================
+window.openCloudAiSettingsModal = () => {
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-cloud text-blue-600 mr-1.5"></i>Cài đặt AI Zalo & Đồng bộ Online Free</h3>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-3 text-xs">
+      <div>
+        <label class="block text-[11px] font-bold text-indigo-800 mb-1">1. Google Gemini API Key (Dùng để AI bóc tách tin nhắn Zalo)</label>
+        <input type="password" id="set-gemini-key" class="inp font-mono" value="${store.settings.geminiApiKey || ''}" placeholder="AIzaSy...">
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-emerald-800 mb-1">2. Firebase Realtime Database URL (Xem tuyến xe Online 100% Free)</label>
+        <input id="set-firebase-url" class="inp font-mono" value="${store.settings.firebaseDbUrl || ''}" placeholder="https://your-project-default-rtdb.firebaseio.com">
+        <p class="text-[10px] text-slate-500 mt-1">Tạo miễn phí tại console.firebase.google.com -> Realtime Database (chọn Start in test mode). Để trống nếu chỉ chạy nội bộ trên 1 máy.</p>
+      </div>
+      <button type="button" onclick="saveCloudAiSettings()" class="btn btn-primary w-full py-3">Lưu cấu hình</button>
+    </div>
+  `);
+};
+
+window.saveCloudAiSettings = async () => {
+  store.settings.geminiApiKey = document.getElementById('set-gemini-key').value.trim();
+  store.settings.firebaseDbUrl = document.getElementById('set-firebase-url').value.trim();
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+  startAutoCloudSync();
+};
+
 window.filterAdminCustomers = () => {
   const kw = (document.getElementById('admin-cust-search')?.value || '').toLowerCase().trim();
   document.querySelectorAll('.admin-cust-row').forEach(row => {
@@ -1027,12 +1779,22 @@ function renderAdminTab() {
   const isAdmin = currentUser?.role === 'admin';
   const trip = store.trips[0];
 
+  let settingsCardHtml = isAdmin ? `
+    <div class="card p-3.5 flex items-center justify-between gap-2 bg-gradient-to-r from-indigo-50 to-blue-50 border-indigo-200">
+      <div>
+        <h3 class="text-xs font-bold text-indigo-950"><i class="fa-solid fa-gear mr-1.5"></i>Cấu hình AI Zalo & Đồng bộ Online</h3>
+        <p class="text-[11px] text-slate-600">${isCloudSyncEnabled(store) ? '🟢 Đang bật đồng bộ tuyến trực tuyến' : '⚪ Đang chạy Offline trên thiết bị'}</p>
+      </div>
+      <button onclick="openCloudAiSettingsModal()" class="btn btn-primary !py-1.5 !px-3 !text-[11px] shrink-0">Cài đặt</button>
+    </div>
+  ` : '';
+
   let customerCatalogHtml = `
     <div class="card p-3.5 space-y-3 border-emerald-200">
       <div class="flex items-center justify-between gap-2">
         <div>
           <h3 class="text-xs font-bold uppercase text-emerald-800"><i class="fa-solid fa-store mr-1.5"></i>Danh mục Khách hàng (${store.customers.length})</h3>
-          <p class="text-[11px] text-slate-500">Chỉnh sửa tên hiển thị trên ghim & thông tin (Khóa vị trí GPS)</p>
+          <p class="text-[11px] text-slate-500">Sửa thông tin, ảnh quán, trạng thái hoặc xóa</p>
         </div>
         <button onclick="openNewCustomerModal()" class="btn btn-emerald !py-1.5 !px-2.5 !text-[11px] shrink-0">+ Khách</button>
       </div>
@@ -1041,16 +1803,23 @@ function renderAdminTab() {
         ${store.customers.map(c => `
           <div class="admin-cust-row py-2 flex items-center justify-between gap-2 text-xs ${c.active ? '' : 'opacity-50'}"
                data-search="${(`${c.displayName || ''} ${c.name || ''} ${c.phone || ''} ${c.address || ''}`).toLowerCase()}">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white font-bold text-[10px]">${c.displayName || c.name}</span>
-                <span class="font-semibold text-slate-800 truncate">${c.name}</span>
+            <div class="flex items-center gap-2 min-w-0">
+              ${c.photo
+                ? `<img src="${c.photo}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-200">`
+                : `<div class="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-store text-xs"></i></div>`
+              }
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white font-bold text-[10px]">${c.displayName || c.name}</span>
+                  <span class="font-semibold text-slate-800 truncate">${c.name}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate mt-0.5">${c.active ? '🟢 Đang giao dịch' : '⏸ Ngừng HĐ'} • ${c.phone || 'Chưa có SĐT'}</p>
               </div>
-              <p class="text-[11px] text-slate-500 truncate mt-0.5">${c.phone || 'Chưa có SĐT'} • ${c.address || 'Chưa có địa chỉ'}</p>
             </div>
-            <button onclick="openEditCustomerModal('${c.customerId}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold shrink-0">
-              <i class="fa-solid fa-pen mr-1"></i>Sửa
-            </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openEditCustomerModal('${c.customerId}')" class="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">Sửa</button>
+              ${isAdmin ? `<button onclick="deleteCustomer('${c.customerId}')" class="px-2 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold" title="Xóa khách hàng"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+            </div>
           </div>
         `).join('')}
       </div>
@@ -1062,7 +1831,7 @@ function renderAdminTab() {
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-xs font-bold uppercase text-blue-800"><i class="fa-solid fa-boxes-stacked mr-1.5"></i>Danh mục Mặt hàng & Đơn vị tính</h3>
-          <p class="text-[11px] text-slate-500">Admin khai báo hàng hóa, ĐVT chuẩn và giá niêm yết</p>
+          <p class="text-[11px] text-slate-500">Khai báo hàng hóa, ĐVT, trạng thái kinh doanh & giá riêng</p>
         </div>
         ${isAdmin ? `
           <div class="flex gap-1.5">
@@ -1077,12 +1846,13 @@ function renderAdminTab() {
           <div class="py-2 flex items-center justify-between gap-2 text-xs ${p.active ? '' : 'opacity-50'}">
             <div>
               <p class="font-bold text-slate-800">${p.name} <span class="text-[10px] font-normal text-slate-400">[${p.sku || p.productId}]</span></p>
-              <p class="text-[11px] text-slate-500">ĐVT: <b class="text-slate-700">${p.unit}</b> • Giá gốc: <b class="text-blue-700">${fmtVND(p.basePrice)}</b>/${p.unit}</p>
+              <p class="text-[11px] text-slate-500">ĐVT: <b class="text-slate-700">${p.unit}</b> • Giá: <b class="text-blue-700">${fmtVND(p.basePrice)}</b> • ${p.active ? '🟢 Đang bán' : '⏸ Ngừng bán'}</p>
             </div>
             ${isAdmin ? `
-              <div class="flex items-center gap-1.5 shrink-0">
+              <div class="flex items-center gap-1 shrink-0">
                 <button onclick="openCustomPriceModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Giá riêng</button>
                 <button onclick="openProductModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">Sửa</button>
+                <button onclick="deleteProduct('${p.productId}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold" title="Xóa mặt hàng"><i class="fa-solid fa-trash-can"></i></button>
               </div>
             ` : ''}
           </div>
@@ -1094,7 +1864,7 @@ function renderAdminTab() {
   let recHtml = '';
   if (trip) {
     const stock = calcVehicleStock(store, trip.tripId);
-    const tripOrders = store.orders.filter(o => o.tripId === trip.tripId && o.status !== 'cancelled');
+    const tripOrders = store.orders.filter(o => o.tripId === trip.tripId && o.status === 'delivered');
     const totalSales = tripOrders.reduce((s, o) => s + o.deliveredTotal, 0);
     const totalCash = tripOrders.reduce((s, o) => s + o.cashPaid + (o.oldDebtCash || 0), 0);
     const totalBank = tripOrders.reduce((s, o) => s + o.transferPaid + (o.oldDebtBank || 0), 0);
@@ -1104,7 +1874,7 @@ function renderAdminTab() {
       <div class="card p-3.5 space-y-3">
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-bold uppercase text-slate-800">Đối soát chuyến: ${trip.tripCode}</h3>
-          <button onclick="exportExcelReport('${trip.tripId}')" class="btn btn-emerald !py-1.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel</button>
+          <button onclick="exportExcelReport('${trip.tripId}')" class="btn btn-emerald !py-1.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel Kế toán</button>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs">
           <div class="bg-blue-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Doanh thu hàng đã giao</p><p class="font-bold text-blue-700 text-sm">${fmtVND(totalSales)}</p></div>
@@ -1113,15 +1883,15 @@ function renderAdminTab() {
           <div class="bg-rose-50 p-2.5 rounded-xl"><p class="text-[10px] text-slate-500">Công nợ phát sinh mới</p><p class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</p></div>
         </div>
         <table class="w-full text-[11px] border-collapse">
-          <thead><tr class="bg-slate-100"><th class="p-1.5 text-left">Mặt hàng (ĐVT)</th><th class="p-1.5 text-center">Xuất kho</th><th class="p-1.5 text-center">Đã giao</th><th class="p-1.5 text-center">Tồn sổ</th><th class="p-1.5 text-center">Thực tế đếm</th></tr></thead>
+          <thead><tr class="bg-slate-100"><th class="p-1.5 text-left">Mặt hàng (ĐVT)</th><th class="p-1.5 text-center">Xuất kho</th><th class="p-1.5 text-center">Đã giao</th><th class="p-1.5 text-center">Hoàn về</th><th class="p-1.5 text-center">Tồn xe</th></tr></thead>
           <tbody>
             ${stock.map(s => `
               <tr class="border-t border-slate-100">
                 <td class="p-1.5 font-medium">${s.name} (${s.unit})</td>
                 <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
                 <td class="p-1.5 text-center">${s.delivered}</td>
+                <td class="p-1.5 text-center text-amber-700">${s.customerReturned}</td>
                 <td class="p-1.5 text-center font-bold text-blue-700">${s.expectedOnTruck}</td>
-                <td class="p-1.5 text-center"><input type="number" value="${s.expectedOnTruck}" class="inp !w-16 !py-1 text-center font-bold"></td>
               </tr>
             `).join('')}
           </tbody>
@@ -1130,7 +1900,7 @@ function renderAdminTab() {
     `;
   }
 
-  el.innerHTML = customerCatalogHtml + productCatalogHtml + recHtml + `
+  el.innerHTML = settingsCardHtml + customerCatalogHtml + productCatalogHtml + recHtml + `
     <div class="card p-3.5 space-y-2">
       <h3 class="text-xs font-bold uppercase text-slate-700">Nhật ký thao tác hệ thống (${store.auditLogs.length})</h3>
       <div class="space-y-1 max-h-44 overflow-y-auto text-[11px] text-slate-600">
@@ -1156,12 +1926,12 @@ window.openUnitManagerModal = () => {
   `);
 };
 
-window.addNewUnit = () => {
+window.addNewUnit = async () => {
   const val = document.getElementById('new-unit-inp').value.trim();
   if (!val) return;
   if (!store.units.includes(val)) {
     store.units.push(val);
-    saveStore(store);
+    await persistAndSync();
   }
   openUnitManagerModal();
 };
@@ -1184,7 +1954,7 @@ window.openProductModal = (productId = null) => {
           <input id="pr-name" class="inp" value="${p ? p.name : ''}" placeholder="VD: Nước tinh khiết 20L">
         </div>
       </div>
-      <div class="grid grid-cols-2 gap-2">
+      <div class="grid grid-cols-3 gap-2">
         <div>
           <label class="block text-[10px] font-semibold text-slate-500 mb-1">Đơn vị tính (*)</label>
           <select id="pr-unit" class="inp">
@@ -1192,7 +1962,11 @@ window.openProductModal = (productId = null) => {
           </select>
         </div>
         <div>
-          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Giá bán mặc định (VND)</label>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Trọng lượng (kg)</label>
+          <input type="number" min="0" step="0.5" id="pr-weight" class="inp" value="${p ? (p.weightKg || 1) : 10}">
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Giá bán (VND)</label>
           <input type="number" min="0" step="500" id="pr-price" class="inp font-bold" value="${p ? p.basePrice : 0}">
         </div>
       </div>
@@ -1205,26 +1979,42 @@ window.openProductModal = (productId = null) => {
   `);
 };
 
-window.saveProduct = (productId) => {
+window.saveProduct = async (productId) => {
   const name = document.getElementById('pr-name').value.trim();
   if (!name) return alert('Vui lòng nhập tên mặt hàng');
   const sku = document.getElementById('pr-sku').value.trim();
   const unit = document.getElementById('pr-unit').value;
+  const weightKg = Number(document.getElementById('pr-weight').value || 0);
   const basePrice = Math.round(Number(document.getElementById('pr-price').value || 0));
   const active = document.getElementById('pr-active').checked;
 
   if (productId) {
     const idx = store.products.findIndex(x => x.productId === productId);
-    const old = structuredClone(store.products[idx]);
-    store.products[idx] = { ...store.products[idx], sku, name, unit, basePrice, active };
-    appendAudit(store, currentUser.userId, 'UPDATE_PRODUCT', 'PRODUCTS', productId, old, store.products[idx]);
+    store.products[idx] = { ...store.products[idx], sku, name, unit, weightKg, basePrice, active };
+    appendAudit(store, currentUser.userId, 'UPDATE_PRODUCT', 'PRODUCTS', productId, null, { name });
   } else {
-    const prod = { productId: uid('p'), sku, name, unit, basePrice, active };
+    const prod = { productId: uid('p'), sku, name, unit, weightKg, basePrice, active };
     store.products.push(prod);
-    appendAudit(store, currentUser.userId, 'CREATE_PRODUCT', 'PRODUCTS', prod.productId, null, prod);
+    appendAudit(store, currentUser.userId, 'CREATE_PRODUCT', 'PRODUCTS', prod.productId, null, { name });
   }
-  saveStore(store);
+  await persistAndSync();
   closeModal();
+  refreshAll();
+};
+
+window.deleteProduct = async (productId) => {
+  const p = store.products.find(x => x.productId === productId);
+  if (!p) return;
+  const used = store.orders.some(o => (o.items || []).some(i => i.productId === productId));
+  const msg = used
+    ? `Mặt hàng "${p.name}" đã có trong các đơn hàng trước đó. Bạn nên bỏ tích "Đang kinh doanh" để ẩn khỏi màn hình lên đơn.\n\nVẫn tiếp tục XÓA HẲN mặt hàng này?`
+    : `Xác nhận xóa mặt hàng "${p.name}" khỏi danh mục?`;
+  if (!confirm(msg)) return;
+
+  store.products = store.products.filter(x => x.productId !== productId);
+  store.customerPrices = store.customerPrices.filter(cp => cp.productId !== productId);
+  appendAudit(store, currentUser.userId, 'DELETE_PRODUCT', 'PRODUCTS', productId, { name: p.name }, null);
+  await persistAndSync();
   refreshAll();
 };
 
@@ -1253,7 +2043,7 @@ window.openCustomPriceModal = (productId) => {
   `);
 };
 
-window.saveCustomPrices = (productId) => {
+window.saveCustomPrices = async (productId) => {
   store.customerPrices = store.customerPrices.filter(x => x.productId !== productId);
   store.customers.filter(c => c.active).forEach(c => {
     const raw = document.getElementById('cp-' + c.customerId)?.value;
@@ -1265,7 +2055,7 @@ window.saveCustomPrices = (productId) => {
       });
     }
   });
-  saveStore(store);
+  await persistAndSync();
   closeModal();
   refreshAll();
 };
@@ -1273,47 +2063,37 @@ window.saveCustomPrices = (productId) => {
 window.exportExcelReport = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   const stock = calcVehicleStock(store, tripId);
-  const orders = store.orders.filter(o => o.tripId === tripId);
+  const orders = store.orders.filter(o => o.tripId === tripId && o.status === 'delivered');
+  const movements = store.inventoryMovements.filter(m => m.tripId === tripId);
 
   const wb = XLSX.utils.book_new();
   const wsStock = XLSX.utils.json_to_sheet(stock.map(s => ({
     'Mã SP': s.productId, 'Tên hàng': s.name, 'ĐVT': s.unit,
-    'Xuất kho + Bổ sung': s.loaded + s.restocked, 'Đã giao thực tế': s.delivered, 'Tồn cuối theo sổ': s.expectedOnTruck
+    'Xuất kho + Bổ sung': s.loaded + s.restocked, 'Đã giao thực tế': s.delivered,
+    'Khách hoàn trả': s.customerReturned, 'Tồn cuối trên xe': s.expectedOnTruck
   })));
   const wsOrders = XLSX.utils.json_to_sheet(orders.map(o => {
     const c = store.customers.find(x => x.customerId === o.customerId);
     return {
       'Mã đơn': o.orderId, 'Tên hiển thị': c?.displayName || '', 'Khách hàng': c?.name || '',
-      'Tiền hàng giao': o.deliveredTotal, 'Tiền mặt': o.cashPaid, 'Chuyển khoản chủ kho': o.transferPaid,
+      'Tiền hàng thực giao': o.deliveredTotal, 'Tiền mặt': o.cashPaid, 'Chuyển khoản chủ kho': o.transferPaid,
       'Nợ đơn': o.debtAmount, 'Thu nợ cũ (TM+CK)': o.oldDebtCollected || 0, 'Ghi chú': o.note
     };
   }));
-  XLSX.utils.book_append_sheet(wb, wsStock, 'Doi_soat_hang');
+  const wsMovements = XLSX.utils.json_to_sheet(movements.map(m => {
+    const p = store.products.find(x => x.productId === m.productId);
+    const src = store.sources.find(x => x.sourceId === m.sourceId);
+    return {
+      'Thời gian': m.createdAt, 'Loại phiếu': m.type, 'Mặt hàng': p?.name || m.productId,
+      'Số lượng': m.quantity, 'Nguồn hàng / Kho trả về': src?.name || 'Kho chính',
+      'Đơn giá nhập chéo': m.sourceUnitCost || 0, 'Ghi chú': m.note || ''
+    };
+  }));
+
+  XLSX.utils.book_append_sheet(wb, wsStock, 'Doi_soat_hang_xe');
   XLSX.utils.book_append_sheet(wb, wsOrders, 'Bang_ke_don_hang');
+  XLSX.utils.book_append_sheet(wb, wsMovements, 'Chi_tiet_nguon_hoan');
   XLSX.writeFile(wb, `Bao_cao_${trip?.tripCode || 'giao_hang'}.xlsx`);
-};
-
-window.openAiZaloPreview = () => {
-  showModal(`
-    <div class="flex items-center justify-between">
-      <h3 class="font-bold text-sm text-indigo-800"><i class="fa-solid fa-robot mr-1.5"></i>Module mở rộng: AI đọc đơn từ Zalo</h3>
-      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-    <p class="text-xs text-slate-600 leading-relaxed">Kiến trúc dữ liệu đã sẵn sàng tiếp nhận đơn từ ảnh chụp màn hình hoặc tin nhắn Zalo của khách để tự động nhận diện cửa hàng, mặt hàng, đơn vị tính và đề xuất ghép vào chuyến giao đang hoạt động.</p>
-    <textarea id="ai-zalo-sample" rows="3" class="inp text-xs" placeholder="Dán thử tin nhắn khách đặt hàng qua Zalo..."></textarea>
-    <button onclick="simulateAiZaloParse()" class="btn btn-primary w-full py-2.5">Chạy thử bộ phân tích & đề xuất chuyến</button>
-  `);
-};
-
-window.simulateAiZaloParse = () => {
-  const txt = document.getElementById('ai-zalo-sample').value.trim();
-  if (!txt) return alert('Hãy nhập nội dung tin nhắn khách đặt');
-  const active = getActiveTrip();
-  const payload = normalizeAiZaloOrder({ customerName: txt, rawText: txt, suggestedTripId: active?.tripId || null });
-  store.aiDraftOrders.unshift(payload);
-  saveStore(store);
-  closeModal();
-  alert(`Đã tiếp nhận vào hàng đợi AI! ${active ? 'Đề xuất ghép vào chuyến: ' + active.tripCode : 'Hiện chưa có chuyến đang chạy để ghép.'}`);
 };
 
 function showModal(html) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sgddt-cache-v1.1';
+const CACHE_NAME = 'sgddt-cache-v1.4';
 const MAP_TILE_CACHE = 'sgddt-map-tiles-v1';
 
 const APP_ASSETS = [
@@ -27,8 +27,13 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = event.request.url;
 
-  // 1. Tự động lưu đệm các mảnh bản đồ OpenStreetMap để dùng khi mất mạng
-  if (url.includes('tile.openstreetmap.org')) {
+  // Không cache API gọi ra Gemini hoặc Firebase Realtime
+  if (url.includes('generativelanguage.googleapis.com') || url.includes('firebaseio.com') || url.includes('firebasedatabase.app')) {
+    return;
+  }
+
+  // Tự động lưu đệm các mảnh bản đồ OSM / Vệ tinh để dùng khi mất mạng
+  if (url.includes('tile.openstreetmap.org') || url.includes('arcgisonline.com')) {
     event.respondWith(
       caches.open(MAP_TILE_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);
@@ -45,7 +50,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Ưu tiên mạng cho mã nguồn, tự lùi về bộ nhớ đệm khi mất mạng
   event.respondWith(
     fetch(event.request)
       .then((res) => {
