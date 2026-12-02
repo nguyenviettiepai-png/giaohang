@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 1.5</title>
+<title>Sổ Giao Hàng Điện Tử 1.6</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   body { font-family: 'Be Vietnam Pro', sans-serif; -webkit-tap-highlight-color: transparent; }
-  #map { height: calc(100vh - 208px); min-height: 350px; z-index: 1; }
+  #map { height: calc(100vh - 210px); min-height: 350px; z-index: 1; }
   @media (min-width: 768px) {
     #map { height: calc(100vh - 148px); min-height: 410px; }
   }
@@ -76,7 +76,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 1.5 • Định tuyến trực tiếp & Kiểm soát tồn xe</p>
+      <p class="text-xs text-slate-500">Phiên bản 1.6 • Tag điểm định giao & Kiểm soát tồn xe</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -92,7 +92,7 @@
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
       <p class="font-bold text-slate-700">Tài khoản mặc định (Mật khẩu: 123):</p>
       <p>• <b>admin</b>: Quản trị, tạo tài khoản lái xe, AI Zalo, đổi màu ghim & xóa tuyến</p>
-      <p>• <b>hung</b>: Lái xe (Tạo chuyến, chọn điểm định giao & lập đơn)</p>
+      <p>• <b>hung</b>: Lái xe (Xuất kho, Tag điểm định giao & Lập đơn)</p>
       <p>• <b>mai</b>: Thủ kho (Xuất kho chuyến & kiểm đếm tồn)</p>
     </div>
   </div>
@@ -367,7 +367,6 @@ window.switchTab = (tab) => {
 
 function getActiveTrip() {
   if (!currentUser) return null;
-  // Ưu tiên chuyến đang chạy của chính tài khoản đăng nhập
   const myTrip = store.trips.find(t => t.driverId === currentUser.userId && ['loading', 'active'].includes(t.status));
   if (myTrip) return myTrip;
   if (currentUser.role !== 'driver') {
@@ -389,7 +388,7 @@ function updateMapTripFilterDropdown() {
   activeTrips.forEach(t => {
     const drv = store.users.find(u => u.userId === t.driverId);
     const plate = t.plateNumber || drv?.plateNumber || '';
-    opts += `<option value="${t.tripId}">${drv?.fullName || t.tripCode} ${plate ? `(${plate})` : ''}</option>`;
+    opts += `<option value="${t.tripId}">${drv?.fullName || t.driverName || t.tripCode} ${plate ? `(${plate})` : ''}</option>`;
   });
   if (!activeTrips.length) {
     opts = `<option value="NONE">Chưa có tuyến đang chạy</option>`;
@@ -413,7 +412,7 @@ function refreshAll(reloadLocal = true) {
     : 0;
 
   document.getElementById('active-trip-banner').textContent = active
-    ? `Tuyến: ${active.driverName || ''} (${active.plateNumber || active.tripCode}) • Còn ${remainingCount} điểm chưa giao`
+    ? `Tuyến: ${active.driverName || ''} (${active.plateNumber || active.tripCode}) • Còn ${remainingCount} điểm định giao`
     : 'Chưa có chuyến đang chạy';
 
   updateMapTripFilterDropdown();
@@ -552,8 +551,6 @@ window.renderMapMarkers = () => {
     ? activeTrips
     : activeTrips.filter(t => t.tripId === selectedTripFilter);
 
-  // Bản đồ lưu trạng thái từng khách hàng trên các tuyến đang hoạt động
-  // customerId -> { seq, status: 'pending'|'delivered', isAdHoc, driverColor, driverName, tripId }
   const stopStateMap = {};
 
   tripsToDraw.forEach((trip, idx) => {
@@ -561,7 +558,7 @@ window.renderMapMarkers = () => {
     const driverColor = trip.routeColor || drv?.routeColor || ROUTE_COLORS[idx % ROUTE_COLORS.length];
     const stops = [...(trip.plannedStops || [])].sort((a, b) => (a.seq || 999) - (b.seq || 999));
 
-    // Quy tắc định tuyến: Chỉ vẽ đường nối các điểm CHƯA GIAO (pending) để điểm nào giao xong tự trừ khỏi tuyến
+    // Chỉ nối các điểm CHƯA GIAO (status !== 'delivered') -> điểm nào giao xong bị trừ luôn trên định tuyến
     const pendingLatLngs = [];
     const drvLoc = store.driverLocations?.[trip.driverId];
     if (drvLoc?.lat && drvLoc?.lng) {
@@ -576,7 +573,7 @@ window.renderMapMarkers = () => {
       if (!cust) return;
       stopStateMap[cust.customerId] = {
         seq: st.seq,
-        status: st.status, // 'pending' | 'delivered'
+        status: st.status,
         isAdHoc: Boolean(st.isAdHoc),
         driverColor,
         driverName: drv?.fullName || trip.driverName || '',
@@ -602,10 +599,6 @@ window.renderMapMarkers = () => {
 
   list.forEach(c => {
     const stInfo = stopStateMap[c.customerId];
-    // Xác định màu ghim:
-    // 1. Đang định giao (pending) -> Màu của lái xe phụ trách (hoặc Đỏ)
-    // 2. Đã giao trong chuyến hiện hành (delivered) -> Xanh lá (#059669)
-    // 3. Bình thường (ngoài tuyến hoặc sau khi kết thúc chuyến) -> Màu Admin tùy chỉnh hoặc Xanh dương gốc (#2563eb)
     let pinBg = c.pinColor || '#2563eb';
     let tooltipClass = 'pin-label-tooltip';
     let labelPrefix = '';
@@ -614,9 +607,9 @@ window.renderMapMarkers = () => {
       if (stInfo.status === 'delivered') {
         pinBg = '#059669';
         tooltipClass += stInfo.isAdHoc ? ' pin-label-adhoc' : ' pin-label-delivered';
-        labelPrefix = stInfo.isAdHoc ? `★ Đã giao • ` : `✓ #${stInfo.seq} `;
+        labelPrefix = stInfo.isAdHoc ? `★ Phát sinh • ` : `✓ #${stInfo.seq} `;
       } else {
-        pinBg = stInfo.driverColor || '#dc2626';
+        pinBg = '#dc2626'; // Điểm định giao hiển thị màu đỏ rõ ràng
         tooltipClass += ' pin-label-pending';
         labelPrefix = `#${stInfo.seq} `;
       }
@@ -946,7 +939,7 @@ window.openCustomerDetail = (customerId) => {
 };
 
 // ==========================================
-// 2. TẠO CHUYẾN + ĐÁNH DẤU KHÁCH ĐỊNH GIAO + KẾT THÚC ĐỐI SOÁT RIÊNG
+// 2. QUẢN LÝ CHUYẾN: TÁCH 2 NÚT (1. TAG ĐIỂM ĐỊNH GIAO MÀU ĐỎ | 2. XÁC NHẬN ĐỦ HÀNG & BẮT ĐẦU GIAO)
 // ==========================================
 window.onTripDriverChange = () => {
   const drvId = document.getElementById('tr-driver')?.value;
@@ -959,35 +952,18 @@ window.onTripDriverChange = () => {
   }
 };
 
-window.toggleAllTripCustomers = (checked) => {
-  document.querySelectorAll('.trip-cust-chk').forEach(el => { el.checked = checked; });
-  window.updateTripCustomerCount();
-};
-
-window.updateTripCustomerCount = () => {
-  const cnt = document.querySelectorAll('.trip-cust-chk:checked').length;
-  const el = document.getElementById('trip-cust-count');
-  if (el) el.textContent = `${cnt} điểm định giao`;
-};
-
 function renderTripsTab() {
   const el = document.getElementById('tab-trips');
   const active = getActiveTrip();
-  // Cho phép tất cả tài khoản giao hàng (driver + admin) tạo tuyến
   const deliveryUsers = store.users.filter(u => u.active && ['driver', 'admin'].includes(u.role));
   const defaultUser = deliveryUsers.find(u => u.userId === currentUser?.userId) || deliveryUsers[0];
-  const activeCustomers = store.customers.filter(c => c.active);
 
   let html = `
-    <div class="card p-3.5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700"><i class="fa-solid fa-route text-blue-600 mr-1.5"></i>Tạo chuyến & Chọn điểm định giao</h3>
-        <span class="text-[11px] font-bold text-blue-700" id="trip-cust-count">0 điểm định giao</span>
-      </div>
-
+    <div class="card p-3.5 space-y-2.5">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700"><i class="fa-solid fa-truck-ramp-box text-blue-600 mr-1.5"></i>Tạo chuyến giao mới</h3>
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Người giao hàng (Lái xe)</label>
+          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Người giao hàng</label>
           <select id="tr-driver" onchange="onTripDriverChange()" class="inp font-bold">
             ${deliveryUsers.map(d => `<option value="${d.userId}" ${d.userId === defaultUser?.userId ? 'selected' : ''}>${d.fullName}</option>`).join('')}
           </select>
@@ -999,33 +975,9 @@ function renderTripsTab() {
       </div>
       <div>
         <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên phương tiện</label>
-        <input id="tr-vehname" class="inp" value="${defaultUser?.vehicleName || 'Xe tải giao hàng'}" placeholder="VD: Xe tải 1.5 tấn">
+        <input id="tr-vehname" class="inp" value="${defaultUser?.vehicleName || 'Xe tải 1.5 tấn'}" placeholder="VD: Xe tải 1.5 tấn">
       </div>
-
-      <!-- Chọn danh sách khách hàng định giao trên tuyến -->
-      <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-bold text-slate-700">Đánh dấu khách định giao trong tuyến:</span>
-          <div class="flex gap-1.5 text-[10px]">
-            <button type="button" onclick="toggleAllTripCustomers(true)" class="text-blue-600 font-bold underline">Chọn tất cả</button>
-            <span>•</span>
-            <button type="button" onclick="toggleAllTripCustomers(false)" class="text-slate-500 font-semibold underline">Bỏ chọn</button>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
-          ${activeCustomers.map(c => `
-            <label class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 cursor-pointer text-xs">
-              <input type="checkbox" class="trip-cust-chk" value="${c.customerId}" onchange="updateTripCustomerCount()">
-              <div class="min-w-0 flex-1">
-                <p class="font-bold text-slate-800 truncate">${c.displayName || c.name}</p>
-                <p class="text-[10px] text-slate-400 truncate">${c.address || ''}</p>
-              </div>
-            </label>
-          `).join('')}
-        </div>
-      </div>
-
-      <button type="button" onclick="createTrip()" class="btn btn-primary w-full py-3"><i class="fa-solid fa-play"></i>Tạo chuyến & Hiển thị tuyến trên bản đồ</button>
+      <button type="button" onclick="createTrip()" class="btn btn-primary w-full py-2.5"><i class="fa-solid fa-plus"></i>Khởi tạo chuyến (Tự sinh mã CG)</button>
     </div>
   `;
 
@@ -1040,40 +992,20 @@ function renderTripsTab() {
         <div class="flex items-center justify-between">
           <div>
             <div class="flex items-center gap-1.5">
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${active.routeColor || '#dc2626'}">${active.tripCode}</span>
-              <span class="text-xs font-extrabold text-slate-900">${active.driverName}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">${active.tripCode}</span>
+              <span class="text-xs font-extrabold text-slate-900">${active.driverName} • ${active.plateNumber || ''}</span>
             </div>
-            <p class="text-[11px] text-slate-500 mt-0.5">${active.vehicleName || 'Xe giao hàng'} • Biển số: <b>${active.plateNumber || 'Chưa nhập'}</b></p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${active.vehicleName || 'Xe giao hàng'}</p>
           </div>
-          <button onclick="openEditTripStopsModal('${active.tripId}')" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">+ Sửa điểm giao</button>
+          <span class="text-xs font-bold ${active.status === 'loading' ? 'text-amber-700' : 'text-emerald-700'}">
+            ${active.status === 'loading' ? '1. Chuẩn bị xuất phát' : '2. Đang đi giao hàng'}
+          </span>
         </div>
 
-        <!-- Tiến độ định tuyến (Giao điểm nào tự trừ điểm đó) -->
-        <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 space-y-1.5">
-          <div class="flex justify-between text-[11px] font-bold">
-            <span class="text-rose-700">Còn lại trên định tuyến (${pendingStops.length} điểm):</span>
-            <span class="text-emerald-700">Đã giao (${deliveredStops.length} điểm)</span>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            ${pendingStops.length ? pendingStops.map(st => {
-              const c = store.customers.find(x => x.customerId === st.customerId);
-              return `<button onclick="openOrderForm('${st.customerId}')" class="px-2 py-1 rounded-lg text-[11px] font-bold text-white shadow-sm" style="background:${active.routeColor || '#dc2626'}">#${st.seq} ${c?.displayName || c?.name || ''}</button>`;
-            }).join('') : '<span class="text-[11px] text-emerald-700 font-semibold">✓ Đã giao hết các điểm định tuyến!</span>'}
-          </div>
-          ${deliveredStops.length ? `
-            <div class="flex flex-wrap gap-1 pt-1 border-t border-slate-200">
-              ${deliveredStops.map(st => {
-                const c = store.customers.find(x => x.customerId === st.customerId);
-                return `<span class="px-2 py-0.5 rounded text-[10px] font-semibold ${st.isAdHoc ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800'}">${st.isAdHoc ? '★ Phát sinh: ' : '✓ #' + st.seq + ' '}${c?.displayName || c?.name || ''}</span>`;
-              }).join('')}
-            </div>
-          ` : ''}
-        </div>
-
-        <!-- Bảng kiểm soát hàng hóa trên xe (Không cho âm hàng) -->
+        <!-- Bảng cân đối hàng hóa trên xe -->
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <p class="text-[11px] font-bold text-slate-700">Hàng hóa thực tế trên xe (Chống âm kho):</p>
+            <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe:</p>
             <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">+ Xuất kho / Bổ sung</button>
           </div>
           <div class="overflow-x-auto">
@@ -1083,7 +1015,6 @@ function renderTripsTab() {
                   <th class="p-1.5 text-left">Mặt hàng (ĐVT)</th>
                   <th class="p-1.5 text-center">Xuất+BS</th>
                   <th class="p-1.5 text-center">Đã giao</th>
-                  <th class="p-1.5 text-center">Hoàn về</th>
                   <th class="p-1.5 text-center font-bold text-blue-700">Còn trên xe</th>
                 </tr>
               </thead>
@@ -1093,7 +1024,6 @@ function renderTripsTab() {
                     <td class="p-1.5 font-medium">${s.name} <span class="text-slate-400">(${s.unit})</span></td>
                     <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
                     <td class="p-1.5 text-center text-emerald-700 font-semibold">${s.delivered}</td>
-                    <td class="p-1.5 text-center text-amber-700">${s.customerReturned}</td>
                     <td class="p-1.5 text-center font-extrabold ${s.expectedOnTruck <= 0 ? 'text-rose-600' : 'text-blue-700'}">${s.expectedOnTruck} ${s.unit}</td>
                   </tr>
                 `).join('')}
@@ -1102,10 +1032,51 @@ function renderTripsTab() {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-2 pt-1">
-          <button onclick="switchTab('map')" class="btn btn-primary py-2.5"><i class="fa-solid fa-map"></i>Mở bản đồ giao hàng</button>
-          <button onclick="finishAndReconcileTrip('${active.tripId}')" class="btn btn-amber py-2.5"><i class="fa-solid fa-flag-checkered"></i>Kết thúc & Đối soát</button>
+        <!-- Danh sách điểm định giao đã tag (Hiển thị màu đỏ trên bản đồ, giao xong tự trừ) -->
+        <div class="bg-rose-50/60 rounded-xl p-2.5 border border-rose-200 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold">
+            <span class="text-rose-700"><i class="fa-solid fa-location-dot mr-1"></i>Tuyến định giao (${pendingStops.length} điểm đỏ còn lại):</span>
+            <span class="text-emerald-700">Đã giao: ${deliveredStops.length}</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${pendingStops.length ? pendingStops.map(st => {
+              const c = store.customers.find(x => x.customerId === st.customerId);
+              return `<button onclick="openOrderForm('${st.customerId}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white shadow-sm">#${st.seq} ${c?.displayName || c?.name || ''}</button>`;
+            }).join('') : '<span class="text-[11px] text-slate-500">Chưa tag điểm định giao nào (hoặc đã giao hết)</span>'}
+          </div>
+          ${deliveredStops.length ? `
+            <div class="flex flex-wrap gap-1 pt-1 border-t border-rose-200/70">
+              ${deliveredStops.map(st => {
+                const c = store.customers.find(x => x.customerId === st.customerId);
+                return `<span class="px-2 py-0.5 rounded text-[10px] font-semibold ${st.isAdHoc ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800'}">${st.isAdHoc ? '★ Phát sinh: ' : '✓ #' + st.seq + ' '}${c?.displayName || c?.name || ''}</span>`;
+              }).join('')}
+            </div>
+          ` : ''}
         </div>
+
+        <!-- TÁCH LÀM 2 NÚT RÕ RÀNG NHƯ YÊU CẦU -->
+        ${active.status === 'loading' ? `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose py-2.5 shadow-sm">
+              <i class="fa-solid fa-tags"></i>1. Tag khách định giao (${stops.length})
+            </button>
+            <button type="button" onclick="startTrip('${active.tripId}')" class="btn btn-emerald py-2.5 shadow-sm">
+              <i class="fa-solid fa-play"></i>2. Xác nhận đủ hàng & Đi giao
+            </button>
+          </div>
+        ` : `
+          <div class="grid grid-cols-3 gap-1.5 pt-1">
+            <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose !px-2 py-2.5 text-[11px]">
+              <i class="fa-solid fa-tags"></i>Tag điểm giao
+            </button>
+            <button type="button" onclick="switchTab('map')" class="btn btn-primary !px-2 py-2.5 text-[11px]">
+              <i class="fa-solid fa-map"></i>Bản đồ tuyến
+            </button>
+            <button type="button" onclick="finishAndReconcileTrip('${active.tripId}')" class="btn btn-amber !px-2 py-2.5 text-[11px]">
+              <i class="fa-solid fa-flag-checkered"></i>Kết thúc & ĐS
+            </button>
+          </div>
+        `}
       </div>
     `;
   }
@@ -1118,21 +1089,6 @@ window.createTrip = async () => {
   const drv = store.users.find(u => u.userId === driverId);
   const plateNumber = document.getElementById('tr-plate').value.trim().toUpperCase();
   const vehicleName = document.getElementById('tr-vehname').value.trim();
-  const selectedCustIds = [...document.querySelectorAll('.trip-cust-chk:checked')].map(c => c.value);
-
-  const stopsRaw = selectedCustIds.map(cid => {
-    const c = store.customers.find(x => x.customerId === cid);
-    return { customerId: cid, latitude: c?.latitude || 22.158, longitude: c?.longitude || 105.592 };
-  });
-  const drvLoc = store.driverLocations?.[driverId];
-  const sortedStops = optimizeRouteSequence(drvLoc ? { lat: drvLoc.lat, lng: drvLoc.lng } : null, stopsRaw);
-
-  const plannedStops = sortedStops.map((st, idx) => ({
-    customerId: st.customerId,
-    seq: idx + 1,
-    status: 'pending',
-    isAdHoc: false
-  }));
 
   const dateStr = todayISO();
   const trip = {
@@ -1145,46 +1101,87 @@ window.createTrip = async () => {
     routeColor: drv?.routeColor || '#dc2626',
     tripDate: dateStr,
     startAt: new Date().toISOString(),
-    status: 'active',
-    plannedStops
+    status: 'loading',
+    plannedStops: []
   };
 
   store.trips.unshift(trip);
-  appendAudit(store, currentUser.userId, 'CREATE_TRIP', 'TRIPS', trip.tripId, null, { driverName: trip.driverName, stops: plannedStops.length });
+  appendAudit(store, currentUser.userId, 'CREATE_TRIP', 'TRIPS', trip.tripId, null, { driverName: trip.driverName });
   await persistAndSync();
   refreshAll();
   openLoadWarehouseModal(trip.tripId);
 };
 
-window.openEditTripStopsModal = (tripId) => {
+// Nút 1: Giao diện cho người giao tag các khách hàng định giao -> điểm chuyển màu đỏ & nối tuyến
+window.openTagRouteStopsModal = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   if (!trip) return;
   const existingMap = new Map((trip.plannedStops || []).map(s => [s.customerId, s]));
+
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-      <h3 class="font-bold text-sm text-slate-900">Cập nhật điểm định giao • ${trip.driverName}</h3>
+      <div>
+        <span class="text-[10px] font-bold text-rose-600 uppercase">Thiết lập điểm định giao (Màu đỏ trên bản đồ)</span>
+        <h3 class="font-bold text-sm text-slate-900">Tuyến của: ${trip.driverName} (${trip.plateNumber || trip.tripCode})</h3>
+      </div>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <div class="space-y-1.5 max-h-72 overflow-y-auto text-xs">
-      ${store.customers.filter(c => c.active).map(c => {
-        const st = existingMap.get(c.customerId);
-        const isDelivered = st?.status === 'delivered';
-        return `
-          <label class="flex items-center justify-between p-2 rounded-xl border ${isDelivered ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}">
-            <div class="flex items-center gap-2">
-              <input type="checkbox" class="edit-stop-chk" value="${c.customerId}" ${st ? 'checked' : ''} ${isDelivered ? 'disabled' : ''}>
-              <span class="font-bold text-slate-800">${c.displayName || c.name}</span>
-            </div>
-            <span class="text-[10px] font-bold ${isDelivered ? 'text-emerald-700' : 'text-slate-400'}">${isDelivered ? '✓ Đã giao' : st ? `#${st.seq}` : ''}</span>
-          </label>
-        `;
-      }).join('')}
+
+    <div class="space-y-2 text-xs">
+      <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-xl">
+        <input id="tag-cust-search" oninput="filterTagCustomerList()" class="bg-transparent outline-none flex-1 text-xs" placeholder="Tìm nhanh tên khách hàng...">
+        <div class="flex gap-2 text-[11px] shrink-0">
+          <button type="button" onclick="toggleAllTagStops(true)" class="text-blue-600 font-bold">Chọn hết</button>
+          <button type="button" onclick="toggleAllTagStops(false)" class="text-slate-500">Bỏ chọn</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
+        ${store.customers.filter(c => c.active).map(c => {
+          const st = existingMap.get(c.customerId);
+          const isDelivered = st?.status === 'delivered';
+          return `
+            <label class="tag-cust-row flex items-center justify-between p-2.5 rounded-xl border cursor-pointer ${isDelivered ? 'bg-emerald-50 border-emerald-200' : st ? 'bg-rose-50/70 border-rose-300' : 'bg-white border-slate-200'}"
+                   data-search="${(`${c.displayName || ''} ${c.name || ''} ${c.address || ''}`).toLowerCase()}">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <input type="checkbox" class="edit-stop-chk w-4 h-4 accent-rose-600" value="${c.customerId}" ${st ? 'checked' : ''} ${isDelivered ? 'disabled' : ''}>
+                <div class="min-w-0">
+                  <p class="font-bold text-slate-900 truncate">${c.displayName || c.name}</p>
+                  <p class="text-[10px] text-slate-500 truncate">${c.address || ''}</p>
+                </div>
+              </div>
+              <span class="text-[10px] font-bold shrink-0 px-2 py-0.5 rounded ${isDelivered ? 'bg-emerald-600 text-white' : st ? 'bg-rose-600 text-white' : 'text-slate-400'}">
+                ${isDelivered ? '✓ Đã giao' : st ? `Điểm #${st.seq}` : 'Chưa chọn'}
+              </span>
+            </label>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="saveTaggedRouteStops('${tripId}', false)" class="btn btn-rose py-3">
+          <i class="fa-solid fa-check"></i>Lưu điểm định giao
+        </button>
+        <button type="button" onclick="saveTaggedRouteStops('${tripId}', true)" class="btn btn-primary py-3">
+          <i class="fa-solid fa-map-location-dot"></i>Lưu & Xem bản đồ
+        </button>
+      </div>
     </div>
-    <button onclick="saveEditTripStops('${tripId}')" class="btn btn-primary w-full py-2.5">Cập nhật lại tuyến giao</button>
   `);
 };
 
-window.saveEditTripStops = async (tripId) => {
+window.filterTagCustomerList = () => {
+  const kw = (document.getElementById('tag-cust-search')?.value || '').toLowerCase().trim();
+  document.querySelectorAll('.tag-cust-row').forEach(row => {
+    row.style.display = (!kw || (row.dataset.search || '').includes(kw)) ? '' : 'none';
+  });
+};
+
+window.toggleAllTagStops = (checked) => {
+  document.querySelectorAll('.edit-stop-chk:not(:disabled)').forEach(el => { el.checked = checked; });
+};
+
+window.saveTaggedRouteStops = async (tripId, goToMap = false) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   if (!trip) return;
   const deliveredStops = (trip.plannedStops || []).filter(s => s.status === 'delivered');
@@ -1198,7 +1195,9 @@ window.saveEditTripStops = async (tripId) => {
     const c = store.customers.find(x => x.customerId === cid);
     return { customerId: cid, latitude: c?.latitude || 22.158, longitude: c?.longitude || 105.592 };
   });
-  const sorted = optimizeRouteSequence(null, stopsRaw);
+  const drvLoc = store.driverLocations?.[trip.driverId];
+  const sorted = optimizeRouteSequence(drvLoc ? { lat: drvLoc.lat, lng: drvLoc.lng } : null, stopsRaw);
+
   const nextSeqStart = deliveredStops.length + 1;
   const newPendingStops = sorted.map((st, idx) => ({
     customerId: st.customerId,
@@ -1211,9 +1210,25 @@ window.saveEditTripStops = async (tripId) => {
   await persistAndSync();
   closeModal();
   refreshAll();
+  if (goToMap) {
+    const sel = document.getElementById('map-trip-filter');
+    if (sel) sel.value = tripId;
+    switchTab('map');
+  }
 };
 
-// Kết thúc chuyến: Tự động trả toàn bộ màu điểm ghim về màu gốc và mở giao diện đối soát riêng của chuyến đó
+// Nút 2: Xác nhận nhận đủ hàng & Bắt đầu đi giao
+window.startTrip = async (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  if (!trip) return;
+  trip.status = 'active';
+  await persistAndSync();
+  refreshAll();
+  const sel = document.getElementById('map-trip-filter');
+  if (sel) sel.value = tripId;
+  switchTab('map');
+};
+
 window.finishAndReconcileTrip = async (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   if (!trip) return;
@@ -1221,7 +1236,6 @@ window.finishAndReconcileTrip = async (tripId) => {
 
   trip.status = 'completed';
   trip.endAt = new Date().toISOString();
-  // Xóa danh sách điểm định giao đang hoạt động của chuyến này để bản đồ khôi phục màu gốc
   trip.plannedStops = [];
 
   selectedReconcileTripId = tripId;
@@ -1314,7 +1328,10 @@ function applyStep(inputId, delta) {
   const oldVal = Math.max(0, Number(inp.value) || 0);
   const nextVal = Math.min(maxAllowed, Math.max(0, oldVal + delta));
   inp.value = nextVal;
-  if (typeof window.recalcOrderModal === 'function') window.recalcOrderModal(true);
+  // Chỉ gọi recalcOrderModal khi đang mở form lên đơn (tránh lỗi ở form Xuất kho)
+  if (inputId.startsWith('qty-') && typeof window.recalcOrderModal === 'function') {
+    window.recalcOrderModal(true);
+  }
 }
 
 window.startHoldStep = (inputId, delta) => {
@@ -1361,7 +1378,6 @@ window.openOrderForm = (customerId, editOrderId = null) => {
   const cust = store.customers.find(c => c.customerId === customerId);
   const existing = editOrderId ? store.orders.find(o => o.orderId === editOrderId) : null;
 
-  // Tính tồn thực tế trên xe của chuyến hiện tại (loại trừ đơn đang sửa để cộng lại số lượng cũ)
   const truckStock = calcVehicleStock(store, active.tripId, existing?.status === 'delivered' ? existing.orderId : null);
   const stockByProd = new Map(truckStock.map(s => [s.productId, Math.max(0, s.expectedOnTruck)]));
 
@@ -1503,6 +1519,9 @@ window.clampOrderInput = (inp) => {
 };
 
 window.recalcOrderModal = (autoFillByMode = true) => {
+  const totalDisplay = document.getElementById('ord-total-display');
+  if (!totalDisplay) return;
+
   let total = 0;
   store.products.filter(p => p.active).forEach(p => {
     const qty = Number(document.getElementById('qty-' + p.productId)?.value || 0);
@@ -1529,8 +1548,9 @@ window.recalcOrderModal = (autoFillByMode = true) => {
   const bank = Number(bankEl?.value || 0);
   const debt = Math.max(0, total - cash - bank);
 
-  document.getElementById('ord-total-display').textContent = fmtVND(total);
-  document.getElementById('ord-debt-display').textContent = fmtVND(debt);
+  totalDisplay.textContent = fmtVND(total);
+  const debtDisplay = document.getElementById('ord-debt-display');
+  if (debtDisplay) debtDisplay.textContent = fmtVND(debt);
 
   const saveBtn = document.getElementById('save-order-btn');
   if (saveBtn) {
@@ -1628,9 +1648,6 @@ window.saveOrder = async (customerId, editOrderId) => {
     appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', order.orderId, null, { totalAmount });
   }
 
-  // Cập nhật trạng thái điểm định giao trên tuyến:
-  // - Nếu nằm trong danh sách định giao -> đánh dấu 'delivered' (tự trừ khỏi đường định tuyến & đổi màu xanh lá)
-  // - Nếu là khách phát sinh mới ngoài danh sách -> thêm vào với cờ isAdHoc = true (hiển thị khác biệt trên tuyến)
   active.plannedStops = active.plannedStops || [];
   const stopIdx = active.plannedStops.findIndex(s => s.customerId === customerId);
   if (stopIdx !== -1) {
@@ -2059,7 +2076,7 @@ window.openDriverModal = (userId = null) => {
         </div>
       </div>
       <div>
-        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Màu hiển thị tuyến đường & ghim trên bản đồ</label>
+        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Màu hiển thị tuyến đường trên bản đồ</label>
         <div class="flex gap-2">
           ${['#dc2626', '#2563eb', '#7c3aed', '#d97706', '#0891b2', '#db2777'].map(hex => `
             <label class="cursor-pointer">
@@ -2119,7 +2136,6 @@ window.deleteDriverAccount = async (userId) => {
   refreshAll();
 };
 
-// Xóa sạch đơn hàng & Khôi phục toàn bộ điểm bản đồ về màu gốc để thiết lập tuyến mới
 window.resetAllOrdersAndRoutes = async () => {
   if (!confirm('CẢNH BÁO: Thao tác này sẽ XÓA SẠCH toàn bộ đơn hàng hiện tại, kết thúc các chuyến đang chạy và khôi phục màu gốc cho toàn bộ khách hàng trên bản đồ để bắt đầu tuyến giao mới.\n\nBạn có chắc chắn muốn thực hiện?')) {
     return;
@@ -2154,7 +2170,6 @@ function renderAdminTab() {
   const isAdmin = currentUser?.role === 'admin';
   const drivers = store.users.filter(u => u.role === 'driver');
 
-  // Lọc danh sách chuyến để đối soát: Admin xem được tất cả, Lái xe chỉ xem được chuyến của chính mình
   const visibleTrips = isAdmin
     ? store.trips
     : store.trips.filter(t => t.driverId === currentUser?.userId);
@@ -2177,7 +2192,6 @@ function renderAdminTab() {
     </div>
   ` : '';
 
-  // Quản lý Tài khoản Lái xe & Xe (Admin)
   let driverManagerHtml = isAdmin ? `
     <div class="card p-3.5 space-y-3 border-purple-200">
       <div class="flex items-center justify-between">
@@ -2207,7 +2221,6 @@ function renderAdminTab() {
     </div>
   ` : '';
 
-  // Giao diện Kết thúc chuyến & Đối soát riêng từng người / từng xe
   let recHtml = '';
   if (targetTrip) {
     const stock = calcVehicleStock(store, targetTrip.tripId);
@@ -2229,7 +2242,6 @@ function renderAdminTab() {
           <button onclick="exportExcelReport('${targetTrip.tripId}')" class="btn btn-emerald !py-1.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel</button>
         </div>
 
-        <!-- Thông tin người giao, xe, biển số rõ ràng -->
         <div class="bg-slate-900 text-white rounded-xl p-3 grid grid-cols-2 gap-2 text-xs">
           <div><p class="text-[10px] text-slate-400">Người giao hàng:</p><p class="font-bold text-sm">${targetTrip.driverName}</p></div>
           <div><p class="text-[10px] text-slate-400">Xe & Biển số:</p><p class="font-bold text-sm text-amber-300">${targetTrip.plateNumber || '---'} <span class="text-[11px] font-normal text-slate-300">(${targetTrip.vehicleName || ''})</span></p></div>
