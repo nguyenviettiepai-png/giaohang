@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sgddt-cache-v2.0';
+const CACHE_NAME = 'sgddt-cache-v2.2';
 const MAP_TILE_CACHE = 'sgddt-map-tiles-v1';
 
 const APP_ASSETS = [

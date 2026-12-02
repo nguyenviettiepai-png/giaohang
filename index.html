@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 2.0</title>
+<title>Sổ Giao Hàng Điện Tử 2.2</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -76,7 +76,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 1.8 • AI Chụp ảnh hàng lên xe & Lên đơn</p>
+      <p class="text-xs text-slate-500">Phiên bản 2.2 • Chốt sổ chuẩn & Hủy chuyến xe quay đầu</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -91,9 +91,9 @@
     </div>
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
       <p class="font-bold text-slate-700">Tài khoản mặc định (Mật khẩu: 123):</p>
-      <p>• <b>admin</b>: Quản trị, tạo tài khoản lái xe, AI chụp ảnh & đồng bộ</p>
-      <p>• <b>hung</b>: Lái xe (AI chụp hàng lên xe, Tag điểm giao & Lập đơn)</p>
-      <p>• <b>mai</b>: Thủ kho (AI chụp phiếu xuất kho & kiểm đếm tồn)</p>
+      <p>• <b>admin</b>: Quản trị, hủy chuyến xe quay đầu, chốt sổ & đồng bộ</p>
+      <p>• <b>hung</b>: Lái xe (Chụp hàng lên xe, Tag điểm giao & Lập đơn)</p>
+      <p>• <b>mai</b>: Thủ kho (Xuất kho & kiểm đếm tồn)</p>
     </div>
   </div>
 </div>
@@ -183,13 +183,16 @@
 
 <script type="module">
 import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
-import { isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud, parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini } from './services/firebase.js';
+import { isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud, parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini, pruneOldSettledTrips } from './services/firebase.js';
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 let store = loadStore();
+store.trips = pruneOldSettledTrips(store.trips);
+saveStore(store);
+
 let currentUser = null;
 let map = null;
 let markersLayer = null;
@@ -204,6 +207,7 @@ let draggingMarkerRef = null;
 let currentPayMode = 'cash';
 let syncIntervalId = null;
 let selectedReconcileTripId = null;
+let isSyncingNow = false;
 
 const ROUTE_COLORS = ['#dc2626', '#2563eb', '#7c3aed', '#d97706', '#0891b2', '#db2777'];
 const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
@@ -226,9 +230,15 @@ function showSyncToast(msg, type = 'success') {
 }
 
 async function persistAndSync(forceOverwrite = false) {
-  saveStore(store);
-  if (isCloudSyncEnabled(store)) {
-    await pushStateToCloud(store, forceOverwrite);
+  isSyncingNow = true;
+  try {
+    store.trips = pruneOldSettledTrips(store.trips);
+    saveStore(store);
+    if (isCloudSyncEnabled(store)) {
+      await pushStateToCloud(store, forceOverwrite);
+    }
+  } finally {
+    isSyncingNow = false;
   }
 }
 
@@ -261,9 +271,9 @@ function startAutoCloudSync() {
   clearInterval(syncIntervalId);
   if (!isCloudSyncEnabled(store)) return;
   syncIntervalId = setInterval(async () => {
-    if (!navigator.onLine || draggingCustomerId) return;
+    if (!navigator.onLine || draggingCustomerId || isSyncingNow) return;
     const remote = await pullStateFromCloud(store);
-    if (remote && remote.updatedAt) {
+    if (remote && remote.updatedAt && !isSyncingNow) {
       store = { ...store, ...remote, settings: store.settings };
       saveStore(store);
       refreshAll(false);
@@ -403,7 +413,10 @@ function updateMapTripFilterDropdown() {
 }
 
 function refreshAll(reloadLocal = true) {
-  if (reloadLocal) store = loadStore();
+  if (reloadLocal) {
+    store = loadStore();
+    store.trips = pruneOldSettledTrips(store.trips);
+  }
   updateOnlineBadge();
   const active = getActiveTrip();
   const remainingCount = active
@@ -422,7 +435,7 @@ function refreshAll(reloadLocal = true) {
 }
 
 // ==========================================
-// 1. BẢN ĐỒ LEAFLET + ĐỊNH TUYẾN RÚT GỌN + MÀU THEO TÀI XẾ / ADMIN
+// 1. BẢN ĐỒ LEAFLET + ĐỊNH TUYẾN RÚT GỌN
 // ==========================================
 function initMap() {
   if (map) return;
@@ -951,7 +964,7 @@ window.openCustomerDetail = (customerId) => {
 };
 
 // ==========================================
-// 2. QUẢN LÝ CHUYẾN + AI CHỤP ẢNH HÀNG LÊN XE + ĐỐI SOÁT
+// 2. QUẢN LÝ CHUYẾN + HỦY CHUYẾN (XE QUAY ĐẦU) + CHỐT SỔ CHUẨN
 // ==========================================
 window.onTripDriverChange = () => {
   const drvId = document.getElementById('tr-driver')?.value;
@@ -966,6 +979,7 @@ window.onTripDriverChange = () => {
 
 function renderTripsTab() {
   const el = document.getElementById('tab-trips');
+  const isAdmin = currentUser?.role === 'admin';
   const active = getActiveTrip();
   const deliveryUsers = store.users.filter(u => u.active && ['driver', 'admin'].includes(u.role));
   const defaultUser = deliveryUsers.find(u => u.userId === currentUser?.userId) || deliveryUsers[0];
@@ -1001,7 +1015,7 @@ function renderTripsTab() {
 
     html += `
       <div class="card p-3.5 border-blue-300 space-y-3" style="border-left: 5px solid ${active.routeColor || '#dc2626'}">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <div>
             <div class="flex items-center gap-1.5">
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">${active.tripCode}</span>
@@ -1009,9 +1023,16 @@ function renderTripsTab() {
             </div>
             <p class="text-[11px] text-slate-500 mt-0.5">${active.vehicleName || 'Xe giao hàng'}</p>
           </div>
-          <span class="text-xs font-bold ${active.status === 'loading' ? 'text-amber-700' : 'text-emerald-700'}">
-            ${active.status === 'loading' ? '1. Chuẩn bị xuất phát' : '2. Đang đi giao hàng'}
-          </span>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] font-bold ${active.status === 'loading' ? 'text-amber-700' : 'text-emerald-700'}">
+              ${active.status === 'loading' ? '1. Chuẩn bị' : '2. Đang giao'}
+            </span>
+            ${isAdmin ? `
+              <button type="button" onclick="openCancelTripModal('${active.tripId}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold" title="Xóa chuyến / Xe quay đầu hoàn kho">
+                <i class="fa-solid fa-trash-can mr-1"></i>Xóa chuyến
+              </button>
+            ` : ''}
+          </div>
         </div>
 
         <!-- Bảng cân đối hàng hóa trên xe -->
@@ -1113,6 +1134,7 @@ window.createTrip = async () => {
     routeColor: drv?.routeColor || '#dc2626',
     tripDate: dateStr,
     startAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     status: 'loading',
     plannedStops: []
   };
@@ -1122,6 +1144,121 @@ window.createTrip = async () => {
   await persistAndSync();
   refreshAll();
   openLoadWarehouseModal(trip.tripId);
+};
+
+// ==========================================
+// ADMIN XÓA / HỦY CHUYẾN (XE QUAY ĐẦU HOÀN CẢ XE VỀ KHO)
+// ==========================================
+window.openCancelTripModal = (tripId) => {
+  if (currentUser?.role !== 'admin') return alert('Chỉ tài khoản Admin mới có quyền xóa chuyến!');
+  const trip = store.trips.find(t => t.tripId === tripId);
+  if (!trip) return;
+
+  const stock = calcVehicleStock(store, trip.tripId).filter(s => (s.loaded + s.restocked) > 0 || s.expectedOnTruck > 0);
+  const deliveredOrders = store.orders.filter(o => o.tripId === trip.tripId && o.status === 'delivered');
+  const pendingOrders = store.orders.filter(o => o.tripId === trip.tripId && o.status === 'pending');
+
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-rose-700 uppercase">Hủy chuyến & Hoàn cả xe về kho</span>
+        <h3 class="font-bold text-base text-slate-900">${trip.driverName} • ${trip.plateNumber || trip.tripCode}</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="space-y-3 text-xs">
+      <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3 space-y-1 text-rose-900">
+        <p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Nghiệp vụ xe quay đầu / hủy chuyến:</p>
+        <p>• Toàn bộ hàng còn trên xe sẽ được đối soát <b>Hoàn trả kho 100%</b>.</p>
+        <p>• Các điểm đỏ định giao trên bản đồ sẽ trở về màu gốc ban đầu.</p>
+        ${pendingOrders.length ? `<p>• <b>${pendingOrders.length} đơn đặt trước</b> sẽ trả về danh sách Đơn chờ xếp tuyến.</p>` : ''}
+        ${deliveredOrders.length ? `<p class="text-amber-800 font-bold">⚠️ Lưu ý: Chuyến này đã có ${deliveredOrders.length} đơn đã giao (sẽ giữ lại lịch sử đơn đã giao, chỉ hoàn số hàng còn lại trên xe).</p>` : ''}
+      </div>
+
+      <div class="space-y-1.5">
+        <p class="font-bold text-slate-800">Bảng đối soát hàng hóa xe quay đầu (Y như xuất kho):</p>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-[11px] border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600">
+                <th class="p-2 text-left">Mặt hàng (ĐVT)</th>
+                <th class="p-2 text-center">Đã xuất lên xe</th>
+                <th class="p-2 text-center">Đã giao</th>
+                <th class="p-2 text-center font-bold text-emerald-700">Hoàn trả lại kho</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stock.length ? stock.map(s => `
+                <tr class="border-t border-slate-100">
+                  <td class="p-2 font-semibold">${s.name} (${s.unit})</td>
+                  <td class="p-2 text-center">${s.loaded + s.restocked}</td>
+                  <td class="p-2 text-center">${s.delivered}</td>
+                  <td class="p-2 text-center font-extrabold text-emerald-700">${Math.max(0, s.expectedOnTruck)} ${s.unit}</td>
+                </tr>
+              `).join('') : '<tr><td colspan="4" class="p-3 text-center text-slate-400">Chuyến chưa xuất mặt hàng nào lên xe</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="exportCancelTripReturnExcel('${trip.tripId}')" class="btn btn-soft py-3">
+          <i class="fa-solid fa-file-excel text-emerald-700"></i>Xuất phiếu hoàn xe
+        </button>
+        <button type="button" onclick="confirmDeleteAndReturnTrip('${trip.tripId}')" class="btn btn-rose py-3 shadow-md">
+          <i class="fa-solid fa-trash-can"></i>Xác nhận Hủy & Xóa chuyến
+        </button>
+      </div>
+    </div>
+  `);
+};
+
+window.exportCancelTripReturnExcel = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  const stock = calcVehicleStock(store, tripId).filter(s => (s.loaded + s.restocked) > 0 || s.expectedOnTruck > 0);
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(stock.map(s => ({
+    'Mã chuyến hủy': trip?.tripCode || '',
+    'Người giao': trip?.driverName || '',
+    'Biển số xe': trip?.plateNumber || '',
+    'Tên hàng': s.name,
+    'ĐVT': s.unit,
+    'Số lượng xuất kho': s.loaded + s.restocked,
+    'Đã giao': s.delivered,
+    'Số lượng hoàn trả kho (Quay đầu)': Math.max(0, s.expectedOnTruck)
+  })));
+  XLSX.utils.book_append_sheet(wb, ws, 'Hoan_hang_xe_quay_dau');
+  XLSX.writeFile(wb, `Phieu_hoan_xe_${trip?.driverName || 'chuyen'}_${trip?.tripCode}.xlsx`);
+};
+
+window.confirmDeleteAndReturnTrip = async (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  if (!trip) return;
+  if (!confirm(`Xác nhận XÓA HẲN chuyến ${trip.driverName} (${trip.plateNumber || trip.tripCode}) và hoàn trả toàn bộ hàng trên xe về kho?`)) return;
+
+  // Trả các đơn pending của chuyến này về trạng thái chờ xếp tuyến (không xóa đơn khách đã đặt)
+  store.orders.forEach(o => {
+    if (o.tripId === tripId && o.status === 'pending') {
+      o.tripId = null;
+      o.driverId = null;
+      o.updatedAt = new Date().toISOString();
+    }
+  });
+
+  // Đánh dấu xóa chuyến trên toàn bộ thiết bị & dọn lịch sử xuất kho của chuyến bị hủy
+  store.deletedIds = store.deletedIds || { customers: {}, products: {}, users: {}, orders: {}, trips: {} };
+  store.deletedIds.trips[tripId] = Date.now();
+  store.trips = store.trips.filter(t => t.tripId !== tripId);
+  store.inventoryMovements = store.inventoryMovements.filter(m => m.tripId !== tripId);
+
+  if (selectedReconcileTripId === tripId) selectedReconcileTripId = null;
+
+  appendAudit(store, currentUser.userId, 'CANCEL_AND_DELETE_TRIP', 'TRIPS', tripId, { driverName: trip.driverName, tripCode: trip.tripCode }, null);
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+  showSyncToast(`Đã xóa chuyến & hoàn trả toàn bộ hàng về kho!`, 'success');
 };
 
 window.openTagRouteStopsModal = (tripId) => {
@@ -1218,6 +1355,7 @@ window.saveTaggedRouteStops = async (tripId, goToMap = false) => {
   }));
 
   trip.plannedStops = [...deliveredStops, ...newPendingStops];
+  trip.updatedAt = new Date().toISOString();
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -1232,6 +1370,7 @@ window.startTrip = async (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
   if (!trip) return;
   trip.status = 'active';
+  trip.updatedAt = new Date().toISOString();
   await persistAndSync();
   refreshAll();
   const sel = document.getElementById('map-trip-filter');
@@ -1339,6 +1478,7 @@ window.confirmTripSettlement = async (tripId) => {
   if (!trip) return;
   if (!confirm(`Xác nhận hoàn thành chuyến và chốt đối soát cho ${trip.driverName} (${trip.plateNumber || trip.tripCode})?\nHàng trên xe của chuyến này sẽ được tất toán về kho và điểm bản đồ trở về màu gốc.`)) return;
 
+  const nowIso = new Date().toISOString();
   const stock = calcVehicleStock(store, trip.tripId);
   const actualReturns = {};
   stock.forEach(s => {
@@ -1356,7 +1496,7 @@ window.confirmTripSettlement = async (tripId) => {
           sourceId: 'src-main',
           note: 'Trả hàng tồn khi đối soát kết thúc chuyến',
           createdBy: currentUser.userId,
-          createdAt: new Date().toISOString()
+          createdAt: nowIso
         });
       }
     }
@@ -1364,7 +1504,8 @@ window.confirmTripSettlement = async (tripId) => {
 
   trip.status = 'completed';
   trip.settled = true;
-  trip.endAt = new Date().toISOString();
+  trip.endAt = nowIso;
+  trip.updatedAt = nowIso;
   trip.settlementNote = document.getElementById('settle-note')?.value.trim() || '';
   trip.actualReturns = actualReturns;
   trip.plannedStops = [];
@@ -1374,7 +1515,7 @@ window.confirmTripSettlement = async (tripId) => {
   await persistAndSync();
   closeModal();
   switchTab('admin');
-  showSyncToast(`Đã hoàn thành chuyến & đối soát xong cho ${trip.driverName}!`, 'success');
+  showSyncToast(`Đã hoàn thành chuyến & chốt sổ vĩnh viễn cho ${trip.driverName}!`, 'success');
 };
 
 // ==========================================
@@ -1450,7 +1591,6 @@ window.openLoadWarehouseModal = (tripId) => {
     </div>
 
     <div class="space-y-2.5 text-xs">
-      <!-- KHUNG AI CHỤP ẢNH HÀNG LÊN XE -->
       <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <span class="font-bold text-indigo-950 text-[11px]"><i class="fa-solid fa-camera text-indigo-600 mr-1"></i>AI Chụp ảnh phiếu / Hàng lên xe:</span>
@@ -1471,7 +1611,6 @@ window.openLoadWarehouseModal = (tripId) => {
         <p id="ai-load-summary" class="hidden text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-1.5 rounded-lg"></p>
       </div>
 
-      <!-- DANH SÁCH MẶT HÀNG XÁC NHẬN LÊN XE -->
       <div class="space-y-1.5 max-h-[38vh] overflow-y-auto pr-0.5">
         ${store.products.filter(p => p.active).map(p => `
           <div id="ld-row-${p.productId}" class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200 transition-colors">
@@ -1769,6 +1908,7 @@ window.cancelOrDeleteOrder = async (orderId) => {
           }
         }
       }
+      trip.updatedAt = new Date().toISOString();
     }
   }
 
@@ -1928,6 +2068,7 @@ window.saveOrder = async (customerId, editOrderId) => {
       isAdHoc: true
     });
   }
+  active.updatedAt = new Date().toISOString();
 
   await persistAndSync();
   closeModal();
@@ -2294,6 +2435,7 @@ window.confirmAssignOrdersToTrip = async () => {
       }
     }
   });
+  trip.updatedAt = new Date().toISOString();
 
   await persistAndSync();
   closeModal();
@@ -2304,7 +2446,7 @@ window.confirmAssignOrdersToTrip = async () => {
 };
 
 // ==========================================
-// 6. QUẢN TRỊ DANH MỤC (TÀI KHOẢN LÁI XE, KHÁCH HÀNG, HÀNG HÓA, XÓA SẠCH ĐƠN KHÔNG XÓA HÀNG XE)
+// 6. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN (LỌC CHUYẾN TRONG 2 NGÀY)
 // ==========================================
 window.openCloudAiSettingsModal = () => {
   showModal(`
@@ -2451,6 +2593,7 @@ window.resetAllOrdersAndRoutes = async () => {
   store.trips.forEach(t => {
     if (['loading', 'active'].includes(t.status)) {
       t.plannedStops = [];
+      t.updatedAt = new Date().toISOString();
     }
   });
   appendAudit(store, currentUser.userId, 'RESET_ALL_ORDERS_KEEP_STOCK', 'SYSTEM', 'ALL', null, { at: new Date().toISOString() });
@@ -2477,9 +2620,11 @@ function renderAdminTab() {
   const isAdmin = currentUser?.role === 'admin';
   const drivers = store.users.filter(u => u.role === 'driver');
 
+  // Chỉ giữ lại các chuyến đang chạy hoặc chuyến đã chốt trong vòng 2 ngày
+  const recentTrips = pruneOldSettledTrips(store.trips);
   const visibleTrips = isAdmin
-    ? store.trips
-    : store.trips.filter(t => t.driverId === currentUser?.userId);
+    ? recentTrips
+    : recentTrips.filter(t => t.driverId === currentUser?.userId);
 
   const targetTrip = visibleTrips.find(t => t.tripId === selectedReconcileTripId) || visibleTrips[0] || null;
 
@@ -2541,14 +2686,19 @@ function renderAdminTab() {
       <div class="card p-3.5 space-y-3 border-amber-300">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span class="text-[10px] font-bold uppercase text-amber-800">Bảng kết toán & Đối soát chuyến</span>
+            <span class="text-[10px] font-bold uppercase text-amber-800">Bảng kết toán & Đối soát chuyến (Giữ trong 2 ngày)</span>
             <select onchange="selectReconcileTrip(this.value)" class="inp !py-1 !px-2 mt-1 font-bold text-xs bg-amber-50 border-amber-300">
-              ${visibleTrips.map(t => `<option value="${t.tripId}" ${t.tripId === targetTrip.tripId ? 'selected' : ''}>${t.driverName} • ${t.plateNumber || t.tripCode} (${t.status === 'completed' ? 'Đã chốt sổ' : 'Đang chạy'})</option>`).join('')}
+              ${visibleTrips.map(t => `<option value="${t.tripId}" ${t.tripId === targetTrip.tripId ? 'selected' : ''}>${t.driverName} • ${t.plateNumber || t.tripCode} (${t.status === 'completed' ? '✓ Đã chốt sổ' : '● Đang chạy'})</option>`).join('')}
             </select>
           </div>
-          <div class="flex gap-1.5">
-            ${targetTrip.status !== 'completed' ? `<button onclick="openTripSettlementModal('${targetTrip.tripId}')" class="btn btn-amber !py-1.5 !text-[11px]"><i class="fa-solid fa-scale-balanced"></i>Chốt sổ chuyến</button>` : ''}
-            <button onclick="exportExcelReport('${targetTrip.tripId}')" class="btn btn-emerald !py-1.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel</button>
+          <div class="flex flex-wrap gap-1.5">
+            ${targetTrip.status !== 'completed' ? `
+              <button onclick="openTripSettlementModal('${targetTrip.tripId}')" class="btn btn-amber !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-scale-balanced"></i>Chốt sổ chuyến</button>
+              ${isAdmin ? `<button onclick="openCancelTripModal('${targetTrip.tripId}')" class="btn btn-rose !py-1.5 !px-2.5 !text-[11px]" title="Xóa chuyến / Xe quay đầu"><i class="fa-solid fa-trash-can"></i>Xóa chuyến</button>` : ''}
+            ` : `
+              <span class="px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 font-bold text-[11px]"><i class="fa-solid fa-lock mr-1"></i>Đã chốt sổ</span>
+            `}
+            <button onclick="exportExcelReport('${targetTrip.tripId}')" class="btn btn-emerald !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất Excel</button>
           </div>
         </div>
 

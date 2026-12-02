@@ -25,6 +25,18 @@ function mergeDeletedMaps(localDel = {}, remoteDel = {}) {
   return out;
 }
 
+// Lọc bỏ các chuyến đã chốt sổ quá 2 ngày (48 giờ)
+export function pruneOldSettledTrips(trips = []) {
+  const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  return normalizeList(trips).filter(t => {
+    if (!t) return false;
+    if (t.status !== 'completed') return true;
+    const closedTime = Date.parse(t.endAt || t.updatedAt || t.startAt || '') || now;
+    return (now - closedTime) <= TWO_DAYS_MS;
+  });
+}
+
 function mergeByKey(localArr, remoteArr, keyName, deletedMap = {}) {
   const map = new Map();
   normalizeList(localArr).forEach(item => {
@@ -38,9 +50,22 @@ function mergeByKey(localArr, remoteArr, keyName, deletedMap = {}) {
       if (!prev) {
         map.set(item[keyName], item);
       } else {
+        // Nếu 1 trong 2 bản đã chốt sổ (completed), luôn giữ trạng thái đã chốt sổ
+        if (keyName === 'tripId' && (prev.status === 'completed' || item.status === 'completed')) {
+          const settledOne = prev.status === 'completed' ? prev : item;
+          const otherOne = prev.status === 'completed' ? item : prev;
+          map.set(keyName === 'tripId' ? settledOne.tripId : item[keyName], {
+            ...otherOne,
+            ...settledOne,
+            status: 'completed',
+            settled: true,
+            plannedStops: []
+          });
+          return;
+        }
         const prevTime = prev.updatedAt ? Date.parse(prev.updatedAt) : 0;
         const remTime = item.updatedAt ? Date.parse(item.updatedAt) : 0;
-        map.set(item[keyName], remTime >= prevTime ? { ...prev, ...item } : { ...item, ...prev });
+        map.set(item[keyName], remTime > prevTime ? { ...prev, ...item } : { ...item, ...prev });
       }
     }
   });
@@ -54,6 +79,12 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
     const remote = forceOverwrite ? null : await pullStateFromCloud(store);
     const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote?.deletedIds);
 
+    const mergedTrips = remote
+      ? mergeByKey(store.trips, remote.trips, 'tripId', mergedDeleted.trips)
+      : store.trips.filter(t => t && !mergedDeleted.trips[t.tripId]);
+    const activeAndRecentTrips = pruneOldSettledTrips(mergedTrips);
+    const validTripIds = new Set(activeAndRecentTrips.map(t => t.tripId));
+
     const payload = {
       deletedIds: mergedDeleted,
       users: remote ? mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users) : store.users,
@@ -63,9 +94,9 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
       customerPrices: store.customerPrices || [],
       vehicles: remote ? mergeByKey(store.vehicles, remote.vehicles, 'vehicleId') : store.vehicles,
       sources: store.sources,
-      trips: remote ? mergeByKey(store.trips, remote.trips, 'tripId', mergedDeleted.trips) : store.trips,
+      trips: activeAndRecentTrips,
       orders: forceOverwrite ? store.orders : (remote ? mergeByKey(store.orders, remote.orders, 'orderId', mergedDeleted.orders) : store.orders),
-      inventoryMovements: forceOverwrite ? store.inventoryMovements : (store.inventoryMovements || []),
+      inventoryMovements: (store.inventoryMovements || []).filter(m => !m.tripId || validTripIds.has(m.tripId)),
       driverLocations: { ...(remote?.driverLocations || {}), ...(store.driverLocations || {}) },
       updatedAt: new Date().toISOString()
     };
@@ -96,6 +127,11 @@ export async function pullStateFromCloud(store) {
       ? []
       : mergeByKey(store.orders, remoteOrdersRaw, 'orderId', mergedDeleted.orders);
 
+    const mergedTrips = pruneOldSettledTrips(
+      mergeByKey(store.trips, remote.trips, 'tripId', mergedDeleted.trips)
+    );
+    const validTripIds = new Set(mergedTrips.map(t => t.tripId));
+
     return {
       ...remote,
       deletedIds: mergedDeleted,
@@ -103,9 +139,9 @@ export async function pullStateFromCloud(store) {
       customers: mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers),
       products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
       vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
-      trips: mergeByKey(store.trips, remote.trips, 'tripId', mergedDeleted.trips),
+      trips: mergedTrips,
       orders: mergedOrders,
-      inventoryMovements: normalizeList(remote.inventoryMovements),
+      inventoryMovements: normalizeList(remote.inventoryMovements).filter(m => !m.tripId || validTripIds.has(m.tripId)),
       customerPrices: normalizeList(remote.customerPrices)
     };
   } catch (e) {
@@ -113,42 +149,49 @@ export async function pullStateFromCloud(store) {
   }
 }
 
-// Gọi trực tiếp model tốc độ cao nhất + tắt thinkingBudget để phản hồi trong 2-3 giây
 async function callGeminiFast(apiKey, parts) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 18000); // Giới hạn tối đa 18s tránh treo
+  const models = ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
+  let lastError = '';
 
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          thinkingConfig: { thinkingBudget: 0 }
-        }
-      })
-    });
+  for (const modelName of models) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+            thinkingConfig: { thinkingBudget: 0 }
+          }
+        })
+      });
 
-    if (!response.ok) {
+      if (response.ok) {
+        const data = await response.json();
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+      }
+
       const errText = await response.text();
-      throw new Error(`Lỗi Gemini (${response.status}): ${errText.slice(0, 140)}`);
+      lastError = `Lỗi Gemini (${response.status}): ${errText.slice(0, 120)}`;
+      if ([503, 429, 404].includes(response.status)) continue;
+      throw new Error(lastError);
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        lastError = 'Mạng chậm quá 15 giây, đang thử model khác...';
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    const data = await response.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('Mạng phản hồi quá chậm (quá 18 giây). Vui lòng bấm thử lại!');
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
   }
+  throw new Error(lastError || 'Máy chủ AI đang quá tải, vui lòng thử lại sau vài giây.');
 }
 
 export async function parseZaloOrdersWithGemini(rawText, store, imageBase64DataUrl = '') {
