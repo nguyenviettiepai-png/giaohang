@@ -682,9 +682,10 @@ window.loadCustomerPhotoOnDemand = async (customerId, imgElId, title) => {
   }
 };
 
-window.renderMapMarkers = async () => {
+window.renderMapMarkers = async (skipIfPopupOpen = false) => {
   if (!markersLayer || !routesLayer) return;
   if (draggingCustomerId) return;
+  if (skipIfPopupOpen && map && map._popup && map._popup.isOpen()) return;
   markersLayer.clearLayers();
   routesLayer.clearLayers();
 
