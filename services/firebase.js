@@ -1,4 +1,6 @@
-// services/firebase.js
+// services/firebase.js - Phiên bản 3.0 (Tách kho ảnh, ghi đơn độc lập & đồng bộ nhanh)
+const LOCAL_PHOTO_CACHE_KEY = 'sgddt_photo_cache_v1';
+
 function cleanDbUrl(url) {
   if (!url) return '';
   const match = url.match(/https:\/\/[a-zA-Z0-9.-]+\.(?:firebasedatabase\.app|firebaseio\.com)/);
@@ -16,6 +18,109 @@ function normalizeList(val) {
   return [];
 }
 
+// ==========================================
+// QUẢN LÝ KHO ẢNH TÁCH RỜI (/sgddt_photos/{customerId})
+// ==========================================
+function loadPhotoCacheMap() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_PHOTO_CACHE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function savePhotoToLocalCache(customerId, photoDataUrl) {
+  if (!customerId) return;
+  try {
+    const cache = loadPhotoCacheMap();
+    if (photoDataUrl) {
+      cache[customerId] = photoDataUrl;
+    } else {
+      delete cache[customerId];
+    }
+    localStorage.setItem(LOCAL_PHOTO_CACHE_KEY, JSON.stringify(cache));
+  } catch (_) {}
+}
+
+export function getCachedCustomerPhoto(customerId, fallbackInline = '') {
+  if (fallbackInline) return fallbackInline;
+  const cache = loadPhotoCacheMap();
+  return cache[customerId] || '';
+}
+
+export async function saveCustomerPhotoToCloud(store, customerId, photoDataUrl) {
+  savePhotoToLocalCache(customerId, photoDataUrl);
+  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
+  if (!baseUrl || !navigator.onLine || !customerId) return false;
+  try {
+    const res = await fetch(`${baseUrl}/sgddt_photos/${encodeURIComponent(customerId)}.json`, {
+      method: photoDataUrl ? 'PUT' : 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: photoDataUrl ? JSON.stringify({ photo: photoDataUrl, updatedAt: new Date().toISOString() }) : undefined
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchCustomerPhotoFromCloud(store, customerId) {
+  const localCached = getCachedCustomerPhoto(customerId);
+  if (localCached) return localCached;
+
+  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
+  if (!baseUrl || !navigator.onLine || !customerId) return '';
+  try {
+    const res = await fetch(`${baseUrl}/sgddt_photos/${encodeURIComponent(customerId)}.json`);
+    if (!res.ok) return '';
+    const data = await res.json();
+    const photo = data?.photo || (typeof data === 'string' ? data : '');
+    if (photo) savePhotoToLocalCache(customerId, photo);
+    return photo;
+  } catch {
+    return '';
+  }
+}
+
+// ==========================================
+// GHI ĐƠN HÀNG ĐỘC LẬP THEO MÃ ĐƠN (CHỐNG GHI ĐÈ ĐA XE)
+// ==========================================
+export async function syncSingleOrderToCloud(store, orderObj) {
+  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
+  if (!baseUrl || !navigator.onLine || !orderObj?.orderId) return false;
+  try {
+    const res = await fetch(`${baseUrl}/sgddt_live/orders/${encodeURIComponent(orderObj.orderId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(orderObj)
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteSingleOrderFromCloud(store, orderId) {
+  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
+  if (!baseUrl || !navigator.onLine || !orderId) return false;
+  try {
+    await fetch(`${baseUrl}/sgddt_live/deletedIds/orders/${encodeURIComponent(orderId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Date.now())
+    });
+    const res = await fetch(`${baseUrl}/sgddt_live/orders/${encodeURIComponent(orderId)}.json`, {
+      method: 'DELETE'
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// ==========================================
+// GỘP DỮ LIỆU & ĐỒNG BỘ ĐÁM MÂY
+// ==========================================
 function mergeDeletedMaps(localDel = {}, remoteDel = {}) {
   const keys = ['customers', 'products', 'users', 'orders', 'trips'];
   const out = {};
@@ -25,7 +130,6 @@ function mergeDeletedMaps(localDel = {}, remoteDel = {}) {
   return out;
 }
 
-// Lọc bỏ các chuyến đã chốt sổ quá 2 ngày (48 giờ)
 export function pruneOldSettledTrips(trips = []) {
   const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
   const now = Date.now();
@@ -50,11 +154,10 @@ function mergeByKey(localArr, remoteArr, keyName, deletedMap = {}) {
       if (!prev) {
         map.set(item[keyName], item);
       } else {
-        // Nếu 1 trong 2 bản đã chốt sổ (completed), luôn giữ trạng thái đã chốt sổ
         if (keyName === 'tripId' && (prev.status === 'completed' || item.status === 'completed')) {
           const settledOne = prev.status === 'completed' ? prev : item;
           const otherOne = prev.status === 'completed' ? item : prev;
-          map.set(keyName === 'tripId' ? settledOne.tripId : item[keyName], {
+          map.set(settledOne.tripId, {
             ...otherOne,
             ...settledOne,
             status: 'completed',
@@ -85,24 +188,51 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
     const activeAndRecentTrips = pruneOldSettledTrips(mergedTrips);
     const validTripIds = new Set(activeAndRecentTrips.map(t => t.tripId));
 
+    // Tách ảnh Base64 khỏi danh sách khách hàng trước khi đẩy lên nhánh chính
+    const rawCustomers = remote
+      ? mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers)
+      : store.customers;
+
+    const slimCustomers = [];
+    for (const c of rawCustomers) {
+      if (c.photo && c.photo.startsWith('data:image')) {
+        await saveCustomerPhotoToCloud(store, c.customerId, c.photo);
+      }
+      const hasPhoto = Boolean(c.hasPhoto || c.photo || getCachedCustomerPhoto(c.customerId));
+      const { photo, ...restCustomer } = c;
+      slimCustomers.push({ ...restCustomer, hasPhoto });
+    }
+
+    // Chuyển danh sách đơn hàng thành Object Map theo orderId để không bao giờ bị ghi đè chéo
+    const mergedOrdersList = forceOverwrite
+      ? store.orders
+      : (remote ? mergeByKey(store.orders, remote.orders, 'orderId', mergedDeleted.orders) : store.orders);
+    const ordersMap = {};
+    mergedOrdersList.forEach(o => {
+      if (o && o.orderId && !mergedDeleted.orders[o.orderId]) {
+        ordersMap[o.orderId] = o;
+      }
+    });
+
     const payload = {
       deletedIds: mergedDeleted,
       users: remote ? mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users) : store.users,
-      customers: remote ? mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers) : store.customers,
+      customers: slimCustomers,
       products: remote ? mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products) : store.products,
       units: store.units,
       customerPrices: store.customerPrices || [],
       vehicles: remote ? mergeByKey(store.vehicles, remote.vehicles, 'vehicleId') : store.vehicles,
       sources: store.sources,
       trips: activeAndRecentTrips,
-      orders: forceOverwrite ? store.orders : (remote ? mergeByKey(store.orders, remote.orders, 'orderId', mergedDeleted.orders) : store.orders),
+      orders: forceOverwrite ? (Object.keys(ordersMap).length ? ordersMap : null) : ordersMap,
+      resetOrdersAt: store.resetOrdersAt || remote?.resetOrdersAt || null,
       inventoryMovements: (store.inventoryMovements || []).filter(m => !m.tripId || validTripIds.has(m.tripId)),
       driverLocations: { ...(remote?.driverLocations || {}), ...(store.driverLocations || {}) },
       updatedAt: new Date().toISOString()
     };
 
     const res = await fetch(`${baseUrl}/sgddt_live.json`, {
-      method: 'PUT',
+      method: forceOverwrite ? 'PUT' : 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -132,11 +262,25 @@ export async function pullStateFromCloud(store) {
     );
     const validTripIds = new Set(mergedTrips.map(t => t.tripId));
 
+    // Giữ lại ảnh đã lưu trong bộ nhớ đệm máy khi kéo dữ liệu nhẹ từ đám mây
+    const photoCache = loadPhotoCacheMap();
+    const mergedCustomers = mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers).map(c => {
+      if (c.photo && c.photo.startsWith('data:image')) {
+        savePhotoToLocalCache(c.customerId, c.photo);
+      }
+      const cachedImg = photoCache[c.customerId] || c.photo || '';
+      return {
+        ...c,
+        hasPhoto: Boolean(c.hasPhoto || cachedImg),
+        photo: cachedImg
+      };
+    });
+
     return {
       ...remote,
       deletedIds: mergedDeleted,
       users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
-      customers: mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers),
+      customers: mergedCustomers,
       products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
       vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
       trips: mergedTrips,
@@ -149,6 +293,24 @@ export async function pullStateFromCloud(store) {
   }
 }
 
+export async function pushDriverLocationOnly(store, userId, locationData) {
+  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
+  if (!baseUrl || !navigator.onLine || !userId) return false;
+  try {
+    const res = await fetch(`${baseUrl}/sgddt_live/driverLocations/${encodeURIComponent(userId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(locationData)
+    });
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ==========================================
+// AI GEMINI (TỐC ĐỘ CAO + TỰ VƯỢT LỖI 503)
+// ==========================================
 async function callGeminiFast(apiKey, parts) {
   const models = ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
   let lastError = '';
@@ -260,19 +422,4 @@ Trả JSON: {"summaryNote":"","items":[{"productId":"","quantity":1}]}`;
 
   const textOut = await callGeminiFast(apiKey, parts);
   return JSON.parse(textOut);
-}
-// Gửi riêng tọa độ GPS của lái xe mỗi 30 giây (siêu nhẹ, không tải lại toàn bộ dữ liệu)
-export async function pushDriverLocationOnly(store, userId, locationData) {
-  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
-  if (!baseUrl || !navigator.onLine || !userId) return false;
-  try {
-    const res = await fetch(`${baseUrl}/sgddt_live/driverLocations/${encodeURIComponent(userId)}.json`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(locationData)
-    });
-    return res.ok;
-  } catch (e) {
-    return false;
-  }
 }

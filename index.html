@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 2.5</title>
+<title>Sổ Giao Hàng Điện Tử 3.0</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -88,7 +88,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 2.5 • GPS xe trực tiếp 30s & Lộ trình thực tế</p>
+      <p class="text-xs text-slate-500">Phiên bản 3.0 • Đồng bộ siêu nhẹ, Ghi đơn độc lập & Báo cáo nợ</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -103,8 +103,8 @@
     </div>
     <div class="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 space-y-1">
       <p class="font-bold text-slate-700">Tài khoản mặc định (Mật khẩu: 123):</p>
-      <p>• <b>admin</b>: Quản trị, hủy chuyến xe quay đầu, chốt sổ & đồng bộ</p>
-      <p>• <b>hung</b>: Lái xe (Phát GPS tự động, Chụp hàng lên xe & Lập đơn)</p>
+      <p>• <b>admin</b>: Quản trị, đối soát công nợ, hủy chuyến & đồng bộ</p>
+      <p>• <b>hung</b>: Lái xe (Phát GPS 30s, Chụp hàng lên xe & Lập đơn)</p>
       <p>• <b>mai</b>: Thủ kho (Xuất kho & kiểm đếm tồn)</p>
     </div>
   </div>
@@ -196,7 +196,13 @@
 
 <script type="module">
 import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
-import { isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud, parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini, pruneOldSettledTrips, pushDriverLocationOnly } from './services/firebase.js';
+import {
+  isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud,
+  parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini,
+  pruneOldSettledTrips, pushDriverLocationOnly,
+  saveCustomerPhotoToCloud, fetchCustomerPhotoFromCloud, getCachedCustomerPhoto,
+  syncSingleOrderToCloud, deleteSingleOrderFromCloud
+} from './services/firebase.js';
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -212,11 +218,10 @@ let markersLayer = null;
 let routesLayer = null;
 let myLocationMarker = null;
 
-// 3 lớp bản đồ: Đường phố Google (Mặc định), Vệ tinh, và OpenStreetMap
 let googleStreetsLayer = null;
 let satelliteLayer = null;
 let osmLayer = null;
-let currentMapMode = 'google'; // 'google' | 'satellite' | 'osm'
+let currentMapMode = 'google';
 
 let draggingCustomerId = null;
 let draggingMarkerRef = null;
@@ -456,7 +461,7 @@ function refreshAll(reloadLocal = true) {
 }
 
 // ==========================================
-// 1. BẢN ĐỒ ĐƯỜNG PHỐ GOOGLE + VỆ TINH + GPS 30S + ĐỊNH TUYẾN OSRM
+// 1. BẢN ĐỒ ĐƯỜNG PHỐ GOOGLE + VỆ TINH + GPS 30S + KHO ẢNH TẢI THEO YÊU CẦU
 // ==========================================
 function initMap() {
   if (map) return;
@@ -656,6 +661,20 @@ function createPinIcon(pinBgColor, stopNumber = null, isAdHoc = false, isDeliver
   });
 }
 
+// Tải ảnh cửa hàng theo yêu cầu khi mở ghim
+window.loadCustomerPhotoOnDemand = async (customerId, imgElId, title) => {
+  const imgEl = document.getElementById(imgElId);
+  if (!imgEl) return;
+  const photo = await fetchCustomerPhotoFromCloud(store, customerId);
+  if (photo) {
+    const idx = store.customers.findIndex(c => c.customerId === customerId);
+    if (idx !== -1) store.customers[idx].photo = photo;
+    imgEl.src = photo;
+    imgEl.classList.remove('hidden');
+    imgEl.onclick = () => window.viewFullPhoto(photo, title);
+  }
+};
+
 window.renderMapMarkers = async () => {
   if (!markersLayer || !routesLayer) return;
   if (draggingCustomerId) return;
@@ -796,9 +815,11 @@ window.renderMapMarkers = async () => {
     const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
     const totalDebt = custOrders.reduce((s, o) => s + (o.debtAmount || 0), 0);
 
-    const photoHtml = c.photo
-      ? `<img src="${c.photo}" onclick="window.viewFullPhoto('${c.photo}', '${labelText.replace(/'/g, '')}')" style="width:100%;height:96px;object-fit:cover;border-radius:10px;margin-bottom:6px;border:1px solid #cbd5e1;cursor:zoom-in;" title="Chạm để phóng to ảnh cửa hàng">`
-      : '';
+    const cachedPhoto = getCachedCustomerPhoto(c.customerId, c.photo);
+    const photoImgId = `popup-img-${c.customerId}`;
+    const photoHtml = cachedPhoto
+      ? `<img id="${photoImgId}" src="${cachedPhoto}" onclick="window.viewFullPhoto('${cachedPhoto}', '${labelText.replace(/'/g, '')}')" style="width:100%;height:96px;object-fit:cover;border-radius:10px;margin-bottom:6px;border:1px solid #cbd5e1;cursor:zoom-in;" title="Chạm để phóng to ảnh cửa hàng">`
+      : `<img id="${photoImgId}" class="hidden" style="width:100%;height:96px;object-fit:cover;border-radius:10px;margin-bottom:6px;border:1px solid #cbd5e1;cursor:zoom-in;">`;
 
     const routeStatusHtml = stInfo
       ? `<div style="background:${stInfo.status === 'delivered' ? '#ecfdf5' : '#fef2f2'};border:1px solid ${stInfo.status === 'delivered' ? '#a7f3d0' : '#fecaca'};color:${stInfo.status === 'delivered' ? '#065f46' : '#b91c1c'};padding:4px 7px;border-radius:8px;font-size:11px;font-weight:700;margin-bottom:6px;">
@@ -844,6 +865,12 @@ window.renderMapMarkers = async () => {
         ${adminColorPalette}
       </div>
     `);
+
+    marker.on('popupopen', () => {
+      if (!cachedPhoto && c.hasPhoto) {
+        window.loadCustomerPhotoOnDemand(c.customerId, photoImgId, labelText.replace(/'/g, ''));
+      }
+    });
   });
 };
 
@@ -949,15 +976,19 @@ window.saveNewCustomer = async () => {
   const displayName = document.getElementById('nc-display').value.trim();
   const fullName = document.getElementById('nc-name').value.trim();
   if (!displayName && !fullName) return alert('Vui lòng nhập Tên hiển thị hoặc Tên cửa hàng');
+  const photoData = document.getElementById('nc-photo-data').value || '';
+  const customerId = uid('c');
+
   const cust = {
-    customerId: uid('c'),
+    customerId,
     displayName: displayName || fullName,
     name: fullName || displayName,
     phone: document.getElementById('nc-phone').value.trim(),
     address: document.getElementById('nc-addr').value.trim(),
     latitude: parseFloat(document.getElementById('nc-lat').value) || 22.158,
     longitude: parseFloat(document.getElementById('nc-lng').value) || 105.592,
-    photo: document.getElementById('nc-photo-data').value || '',
+    photo: photoData,
+    hasPhoto: Boolean(photoData),
     pinColor: '',
     note: document.getElementById('nc-note').value.trim(),
     createdBy: currentUser.userId,
@@ -966,6 +997,9 @@ window.saveNewCustomer = async () => {
     active: true
   };
   store.customers.push(cust);
+  if (photoData) {
+    await saveCustomerPhotoToCloud(store, customerId, photoData);
+  }
   appendAudit(store, currentUser.userId, 'CREATE_CUSTOMER', 'CUSTOMERS', cust.customerId, null, { name: cust.name });
   await persistAndSync();
   closeModal();
@@ -973,9 +1007,11 @@ window.saveNewCustomer = async () => {
   if (map) map.setView([cust.latitude, cust.longitude], 17);
 };
 
-window.openEditCustomerModal = (customerId) => {
+window.openEditCustomerModal = async (customerId) => {
   const c = store.customers.find(x => x.customerId === customerId);
   if (!c) return;
+  const cachedPhoto = getCachedCustomerPhoto(customerId, c.photo);
+
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
       <div>
@@ -993,8 +1029,8 @@ window.openEditCustomerModal = (customerId) => {
             <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ec-photo-prev', 'ec-photo-data')">
           </label>
         </div>
-        <img id="ec-photo-prev" src="${c.photo || ''}" class="${c.photo ? '' : 'hidden'} w-full h-32 object-cover rounded-xl border border-slate-200">
-        <input type="hidden" id="ec-photo-data" value="${c.photo || ''}">
+        <img id="ec-photo-prev" src="${cachedPhoto || ''}" class="${cachedPhoto ? '' : 'hidden'} w-full h-32 object-cover rounded-xl border border-slate-200">
+        <input type="hidden" id="ec-photo-data" value="${cachedPhoto || ''}">
       </div>
 
       <div>
@@ -1033,6 +1069,17 @@ window.openEditCustomerModal = (customerId) => {
       <button type="button" onclick="saveEditCustomer('${c.customerId}')" class="btn btn-primary w-full py-3">Lưu thay đổi thông tin khách hàng</button>
     </div>
   `);
+
+  if (!cachedPhoto && c.hasPhoto) {
+    const cloudImg = await fetchCustomerPhotoFromCloud(store, customerId);
+    if (cloudImg) {
+      c.photo = cloudImg;
+      const prevEl = document.getElementById('ec-photo-prev');
+      const dataEl = document.getElementById('ec-photo-data');
+      if (prevEl) { prevEl.src = cloudImg; prevEl.classList.remove('hidden'); }
+      if (dataEl) dataEl.value = cloudImg;
+    }
+  }
 };
 
 window.saveEditCustomer = async (customerId) => {
@@ -1042,6 +1089,11 @@ window.saveEditCustomer = async (customerId) => {
   const fullName = document.getElementById('ec-name').value.trim();
   if (!displayName && !fullName) return alert('Tên hiển thị không được để trống');
 
+  const newPhoto = document.getElementById('ec-photo-data').value || '';
+  if (newPhoto !== (store.customers[idx].photo || '')) {
+    await saveCustomerPhotoToCloud(store, customerId, newPhoto);
+  }
+
   store.customers[idx] = {
     ...store.customers[idx],
     displayName: displayName || fullName,
@@ -1049,7 +1101,8 @@ window.saveEditCustomer = async (customerId) => {
     phone: document.getElementById('ec-phone').value.trim(),
     address: document.getElementById('ec-addr').value.trim(),
     note: document.getElementById('ec-note').value.trim(),
-    photo: document.getElementById('ec-photo-data').value || '',
+    photo: newPhoto,
+    hasPhoto: Boolean(newPhoto),
     active: document.getElementById('ec-active').value === 'true',
     updatedAt: new Date().toISOString()
   };
@@ -1075,16 +1128,19 @@ window.deleteCustomer = async (customerId) => {
     }
   });
 
+  await saveCustomerPhotoToCloud(store, customerId, '');
   appendAudit(store, currentUser.userId, 'DELETE_CUSTOMER', 'CUSTOMERS', customerId, { name: c.name }, null);
   await persistAndSync();
   refreshAll();
   showSyncToast(`Đã xóa khách "${c.displayName || c.name}" và đồng bộ mọi máy!`, 'success');
 };
 
-window.openCustomerDetail = (customerId) => {
+window.openCustomerDetail = async (customerId) => {
   const c = store.customers.find(x => x.customerId === customerId);
   const orders = store.orders.filter(o => o.customerId === customerId);
   const totalDebt = orders.reduce((s, o) => s + (o.debtAmount || 0), 0);
+  const cachedPhoto = getCachedCustomerPhoto(customerId, c.photo);
+
   showModal(`
     <div class="flex items-center justify-between">
       <div>
@@ -1093,7 +1149,7 @@ window.openCustomerDetail = (customerId) => {
       </div>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    ${c.photo ? `<img src="${c.photo}" class="w-full h-36 object-cover rounded-xl border border-slate-200">` : ''}
+    <img id="detail-cust-img" src="${cachedPhoto || ''}" class="${cachedPhoto ? '' : 'hidden'} w-full h-36 object-cover rounded-xl border border-slate-200">
     <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-center justify-between text-xs">
       <span class="font-semibold text-amber-900">Tổng công nợ khách hàng:</span>
       <span class="font-bold text-rose-600 text-sm">${fmtVND(totalDebt)}</span>
@@ -1106,6 +1162,11 @@ window.openCustomerDetail = (customerId) => {
             <span class="text-blue-700">${fmtVND(o.deliveredTotal)}</span>
           </div>
           <p class="text-[11px] text-slate-600">${o.items.map(i => `${i.productNameSnapshot}: <b>${i.quantityDelivered}</b> ${i.unitSnapshot}`).join(', ')}</p>
+          <div class="flex gap-3 text-[10px] text-slate-500">
+            <span>TM: <b>${fmtVND(o.cashPaid)}</b></span>
+            <span>CK: <b>${fmtVND(o.transferPaid)}</b></span>
+            ${o.debtAmount > 0 ? `<span class="text-rose-600">Nợ: <b>${fmtVND(o.debtAmount)}</b></span>` : ''}
+          </div>
         </div>
       `).join('') : '<p class="text-xs text-slate-400 text-center py-4">Chưa có lịch sử giao dịch</p>'}
     </div>
@@ -1114,6 +1175,15 @@ window.openCustomerDetail = (customerId) => {
       <button onclick="openOrderForm('${c.customerId}')" class="btn btn-primary py-2.5">+ Lập đơn mới</button>
     </div>
   `);
+
+  if (!cachedPhoto && c.hasPhoto) {
+    const cloudImg = await fetchCustomerPhotoFromCloud(store, customerId);
+    if (cloudImg) {
+      c.photo = cloudImg;
+      const imgEl = document.getElementById('detail-cust-img');
+      if (imgEl) { imgEl.src = cloudImg; imgEl.classList.remove('hidden'); }
+    }
+  }
 };
 
 // ==========================================
@@ -1385,13 +1455,14 @@ window.confirmDeleteAndReturnTrip = async (tripId) => {
   if (!trip) return;
   if (!confirm(`Xác nhận XÓA HẲN chuyến ${trip.driverName} (${trip.plateNumber || trip.tripCode}) và hoàn trả toàn bộ hàng trên xe về kho?`)) return;
 
-  store.orders.forEach(o => {
+  for (const o of store.orders) {
     if (o.tripId === tripId && o.status === 'pending') {
       o.tripId = null;
       o.driverId = null;
       o.updatedAt = new Date().toISOString();
+      await syncSingleOrderToCloud(store, o);
     }
-  });
+  }
 
   store.deletedIds = store.deletedIds || { customers: {}, products: {}, users: {}, orders: {}, trips: {} };
   store.deletedIds.trips[tripId] = Date.now();
@@ -1867,7 +1938,7 @@ window.stopHoldStep = () => {
 };
 
 // ==========================================
-// 4. LÊN ĐƠN + HỦY ĐƠN KHI BẤM NHẦM + KIỂM SOÁT TỒN XE
+// 4. LÊN ĐƠN ĐỘC LẬP + HỦY ĐƠN + KIỂM SOÁT TỒN XE
 // ==========================================
 window.setOrderPayMode = (mode) => {
   currentPayMode = mode;
@@ -2060,6 +2131,8 @@ window.cancelOrDeleteOrder = async (orderId) => {
   }
 
   appendAudit(store, currentUser.userId, 'CANCEL_ORDER', 'ORDERS', orderId, { customerId: ord.customerId }, null);
+  saveStore(store);
+  await deleteSingleOrderFromCloud(store, orderId);
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -2159,9 +2232,11 @@ window.saveOrder = async (customerId, editOrderId) => {
   const oldDebtBank = Number(document.getElementById('old-debt-bank').value || 0);
   const note = document.getElementById('ord-note').value.trim();
 
+  let savedOrderObj = null;
+
   if (editOrderId) {
     const idx = store.orders.findIndex(o => o.orderId === editOrderId);
-    store.orders[idx] = {
+    savedOrderObj = {
       ...store.orders[idx],
       tripId: store.orders[idx].tripId || active.tripId,
       driverId: active.driverId,
@@ -2178,9 +2253,10 @@ window.saveOrder = async (customerId, editOrderId) => {
       note,
       updatedAt: new Date().toISOString()
     };
+    store.orders[idx] = savedOrderObj;
     appendAudit(store, currentUser.userId, 'DELIVER_ORDER', 'ORDERS', editOrderId, null, { totalAmount });
   } else {
-    const order = {
+    savedOrderObj = {
       orderId: uid('ord'),
       tripId: active.tripId,
       customerId,
@@ -2199,8 +2275,8 @@ window.saveOrder = async (customerId, editOrderId) => {
       oldDebtCollected: oldDebtCash + oldDebtBank,
       note
     };
-    store.orders.unshift(order);
-    appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', order.orderId, null, { totalAmount });
+    store.orders.unshift(savedOrderObj);
+    appendAudit(store, currentUser.userId, 'CREATE_ORDER', 'ORDERS', savedOrderObj.orderId, null, { totalAmount });
   }
 
   active.plannedStops = active.plannedStops || [];
@@ -2217,6 +2293,9 @@ window.saveOrder = async (customerId, editOrderId) => {
   }
   active.updatedAt = new Date().toISOString();
 
+  saveStore(store);
+  // Ghi ngay đơn hàng vào nhánh riêng trước để không bị ghi đè chéo bởi xe khác
+  await syncSingleOrderToCloud(store, savedOrderObj);
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -2305,6 +2384,8 @@ window.confirmReturnOrder = async (orderId) => {
   ord.updatedAt = new Date().toISOString();
 
   appendAudit(store, currentUser.userId, 'RETURN_ORDER', 'ORDERS', orderId, null, { newTotal, returnSourceId });
+  saveStore(store);
+  await syncSingleOrderToCloud(store, ord);
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -2312,7 +2393,19 @@ window.confirmReturnOrder = async (orderId) => {
 
 function renderOrdersTab() {
   const el = document.getElementById('tab-orders');
+  const debtSummary = calcCustomerDebtSummary();
   el.innerHTML = `
+    <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+      <div>
+        <p class="text-[11px] font-bold text-rose-900"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Tổng công nợ khách hàng hiện tại:</p>
+        <p class="text-base font-extrabold text-rose-700">${fmtVND(debtSummary.totalAllDebt)} <span class="text-[11px] font-semibold text-slate-600">(${debtSummary.debtorCount} khách đang nợ)</span></p>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button type="button" onclick="exportCustomerDebtExcel()" class="btn btn-emerald !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-file-excel"></i>Xuất nợ</button>
+        <button type="button" onclick="switchTab('admin')" class="btn btn-soft !py-1.5 !px-2.5 !text-[11px] border border-slate-300">Chi tiết</button>
+      </div>
+    </div>
+
     <div class="flex items-center justify-between gap-2">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Danh sách đơn hàng (${store.orders.length})</h3>
       <button type="button" onclick="openAiZaloModal()" class="btn btn-primary !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-camera"></i>Chụp ảnh / AI lên đơn</button>
@@ -2473,7 +2566,7 @@ window.runGeminiZaloParser = async () => {
     }
 
     let createdCount = 0;
-    parsedList.forEach(entry => {
+    for (const entry of parsedList) {
       let cust = store.customers.find(c => c.customerId === entry.matchedCustomerId);
       if (!cust && entry.customerNameRaw) {
         const center = map ? map.getCenter() : { lat: 22.158, lng: 105.592 };
@@ -2486,6 +2579,7 @@ window.runGeminiZaloParser = async () => {
           latitude: Number((center.lat + (Math.random() - 0.5) * 0.004).toFixed(6)),
           longitude: Number((center.lng + (Math.random() - 0.5) * 0.004).toFixed(6)),
           photo: '',
+          hasPhoto: false,
           pinColor: '',
           note: 'Tạo tự động từ AI',
           createdBy: currentUser.userId,
@@ -2517,7 +2611,7 @@ window.runGeminiZaloParser = async () => {
       });
 
       if (cust && items.length) {
-        store.orders.unshift({
+        const newOrd = {
           orderId: uid('ord'),
           tripId: null,
           customerId: cust.customerId,
@@ -2532,10 +2626,12 @@ window.runGeminiZaloParser = async () => {
           transferPaid: 0,
           debtAmount: total,
           note: entry.note || 'Đơn từ AI'
-        });
+        };
+        store.orders.unshift(newOrd);
+        await syncSingleOrderToCloud(store, newOrd);
         createdCount++;
       }
-    });
+    }
 
     await persistAndSync();
     refreshAll();
@@ -2566,12 +2662,13 @@ window.confirmAssignOrdersToTrip = async () => {
   const trip = store.trips.find(t => t.tripId === tripId);
   trip.plannedStops = trip.plannedStops || [];
 
-  selectedIds.forEach(oid => {
+  for (const oid of selectedIds) {
     const ord = store.orders.find(o => o.orderId === oid);
     if (ord) {
       ord.tripId = tripId;
       ord.driverId = trip.driverId;
       ord.updatedAt = new Date().toISOString();
+      await syncSingleOrderToCloud(store, ord);
       if (!trip.plannedStops.some(s => s.customerId === ord.customerId)) {
         trip.plannedStops.push({
           customerId: ord.customerId,
@@ -2581,7 +2678,7 @@ window.confirmAssignOrdersToTrip = async () => {
         });
       }
     }
-  });
+  }
   trip.updatedAt = new Date().toISOString();
 
   await persistAndSync();
@@ -2593,7 +2690,116 @@ window.confirmAssignOrdersToTrip = async () => {
 };
 
 // ==========================================
-// 6. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN
+// 6. BÁO CÁO TỔNG HỢP CÔNG NỢ KHÁCH HÀNG & XUẤT EXCEL KẾ TOÁN
+// ==========================================
+function calcCustomerDebtSummary() {
+  const map = new Map();
+  store.customers.forEach(c => {
+    map.set(c.customerId, {
+      customerId: c.customerId,
+      displayName: c.displayName || c.name || '',
+      name: c.name || c.displayName || '',
+      phone: c.phone || '',
+      address: c.address || '',
+      orderCount: 0,
+      totalPurchased: 0,
+      totalPaid: 0,
+      currentDebt: 0,
+      lastOrderDate: ''
+    });
+  });
+
+  store.orders.forEach(o => {
+    if (!o || o.status !== 'delivered') return;
+    let rec = map.get(o.customerId);
+    if (!rec) {
+      rec = {
+        customerId: o.customerId,
+        displayName: 'Khách lẻ',
+        name: 'Khách lẻ',
+        phone: '',
+        address: '',
+        orderCount: 0,
+        totalPurchased: 0,
+        totalPaid: 0,
+        currentDebt: 0,
+        lastOrderDate: ''
+      };
+      map.set(o.customerId, rec);
+    }
+    rec.orderCount += 1;
+    rec.totalPurchased += Number(o.deliveredTotal || 0);
+    rec.totalPaid += Number(o.cashPaid || 0) + Number(o.transferPaid || 0);
+    rec.currentDebt += Number(o.debtAmount || 0);
+    const dStr = (o.createdAt || '').slice(0, 10);
+    if (dStr > rec.lastOrderDate) rec.lastOrderDate = dStr;
+  });
+
+  const rows = Array.from(map.values())
+    .filter(r => r.orderCount > 0 || r.currentDebt > 0)
+    .sort((a, b) => b.currentDebt - a.currentDebt || b.totalPurchased - a.totalPurchased);
+
+  const totalAllDebt = rows.reduce((s, r) => s + r.currentDebt, 0);
+  const debtorCount = rows.filter(r => r.currentDebt > 0).length;
+  return { rows, totalAllDebt, debtorCount };
+}
+
+window.exportCustomerDebtExcel = () => {
+  const { rows } = calcCustomerDebtSummary();
+  if (!rows.length) return alert('Chưa có dữ liệu giao dịch khách hàng để xuất Excel!');
+
+  const wb = XLSX.utils.book_new();
+  const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
+    'STT': idx + 1,
+    'Mã KH': r.customerId,
+    'Tên hiển thị': r.displayName,
+    'Tên cửa hàng / Chủ hộ': r.name,
+    'Số điện thoại': r.phone,
+    'Địa chỉ': r.address,
+    'Số đơn đã giao': r.orderCount,
+    'Tổng tiền hàng đã mua (VND)': r.totalPurchased,
+    'Tổng đã thanh toán (TM+CK)': r.totalPaid,
+    'Dư nợ còn lại (VND)': r.currentDebt,
+    'Ngày giao gần nhất': r.lastOrderDate
+  })));
+
+  const debtOrders = store.orders
+    .filter(o => o.status === 'delivered' && Number(o.debtAmount || 0) > 0)
+    .map(o => {
+      const c = store.customers.find(x => x.customerId === o.customerId);
+      const d = store.users.find(u => u.userId === o.driverId);
+      return {
+        'Ngày đơn': (o.createdAt || '').slice(0, 10),
+        'Mã đơn': o.orderId,
+        'Tên hiển thị': c?.displayName || '',
+        'Khách hàng': c?.name || '',
+        'Lái xe giao': d?.fullName || '',
+        'Chi tiết hàng hóa': (o.items || []).map(i => `${i.productNameSnapshot} x${i.quantityDelivered}`).join(', '),
+        'Tổng tiền đơn': o.deliveredTotal,
+        'Đã trả (TM+CK)': Number(o.cashPaid || 0) + Number(o.transferPaid || 0),
+        'Còn nợ trên đơn': o.debtAmount,
+        'Ghi chú': o.note || ''
+      };
+    });
+  const wsDetail = XLSX.utils.json_to_sheet(debtOrders.length ? debtOrders : [{ 'Thông báo': 'Không có đơn hàng nào còn dư nợ' }]);
+
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'Tong_hop_cong_no_KH');
+  XLSX.utils.book_append_sheet(wb, wsDetail, 'Chi_tiet_don_con_no');
+  XLSX.writeFile(wb, `Bao_cao_cong_no_khach_hang_${todayISO()}.xlsx`);
+};
+
+window.filterDebtCustomerTable = () => {
+  const kw = (document.getElementById('debt-search-inp')?.value || '').toLowerCase().trim();
+  const onlyDebt = document.getElementById('debt-only-chk')?.checked;
+  document.querySelectorAll('.debt-cust-row').forEach(row => {
+    const matchText = !kw || (row.dataset.search || '').includes(kw);
+    const hasDebt = Number(row.dataset.debt || 0) > 0;
+    row.style.display = (matchText && (!onlyDebt || hasDebt)) ? '' : 'none';
+  });
+};
+
+// ==========================================
+// 7. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN
 // ==========================================
 window.openCloudAiSettingsModal = () => {
   showModal(`
@@ -2773,13 +2979,14 @@ function renderAdminTab() {
     : recentTrips.filter(t => t.driverId === currentUser?.userId);
 
   const targetTrip = visibleTrips.find(t => t.tripId === selectedReconcileTripId) || visibleTrips[0] || null;
+  const debtSummary = calcCustomerDebtSummary();
 
   let settingsCardHtml = isAdmin ? `
     <div class="card p-3.5 space-y-2.5 bg-gradient-to-r from-indigo-50 to-blue-50 border-indigo-200">
       <div class="flex items-center justify-between gap-2">
         <div>
           <h3 class="text-xs font-bold text-indigo-950"><i class="fa-solid fa-gear mr-1.5"></i>Cấu hình AI & Đồng bộ Online</h3>
-          <p class="text-[11px] text-slate-600">${isCloudSyncEnabled(store) ? '🟢 Đang bật đồng bộ trực tuyến' : '⚪ Đang chạy Offline'}</p>
+          <p class="text-[11px] text-slate-600">${isCloudSyncEnabled(store) ? '🟢 Đang bật đồng bộ trực tuyến (Kho ảnh tách rời)' : '⚪ Đang chạy Offline'}</p>
         </div>
         <button onclick="openCloudAiSettingsModal()" class="btn btn-primary !py-1.5 !px-3 !text-[11px] shrink-0">Cài đặt</button>
       </div>
@@ -2881,6 +3088,57 @@ function renderAdminTab() {
     `;
   }
 
+  let customerDebtReportHtml = `
+    <div class="card p-3.5 space-y-3 border-rose-300">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-xs font-bold uppercase text-rose-800"><i class="fa-solid fa-file-invoice-dollar mr-1.5"></i>Tổng hợp Công nợ Khách hàng (${debtSummary.debtorCount} khách nợ)</h3>
+          <p class="text-[11px] text-slate-600">Tổng dư nợ toàn tuyến: <b class="text-rose-700 text-xs">${fmtVND(debtSummary.totalAllDebt)}</b></p>
+        </div>
+        <button onclick="exportCustomerDebtExcel()" class="btn btn-emerald !py-1.5 !px-2.5 !text-[11px] shrink-0">
+          <i class="fa-solid fa-file-excel"></i>Xuất Excel Kế toán
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="debt-search-inp" oninput="filterDebtCustomerTable()" class="inp !py-1.5 flex-1" placeholder="Tìm khách hàng để xem công nợ...">
+        <label class="flex items-center gap-1 text-[11px] font-bold text-rose-700 shrink-0 cursor-pointer">
+          <input type="checkbox" id="debt-only-chk" onchange="filterDebtCustomerTable()" checked>
+          <span>Chỉ khách nợ</span>
+        </label>
+      </div>
+
+      <div class="overflow-x-auto max-h-64 overflow-y-auto border border-slate-200 rounded-xl">
+        <table class="w-full text-[11px] border-collapse">
+          <thead>
+            <tr class="bg-slate-100 text-slate-600 sticky top-0">
+              <th class="p-2 text-left">Khách hàng</th>
+              <th class="p-2 text-right">Tổng mua</th>
+              <th class="p-2 text-right">Đã trả</th>
+              <th class="p-2 text-right font-bold text-rose-700">Dư nợ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${debtSummary.rows.length ? debtSummary.rows.map(r => `
+              <tr onclick="openCustomerDetail('${r.customerId}')" class="debt-cust-row border-t border-slate-100 cursor-pointer hover:bg-slate-50"
+                  style="${r.currentDebt > 0 ? '' : 'display:none;'}"
+                  data-debt="${r.currentDebt}"
+                  data-search="${(`${r.displayName} ${r.name} ${r.phone}`).toLowerCase()}">
+                <td class="p-2">
+                  <p class="font-bold text-slate-900">${r.displayName}</p>
+                  <p class="text-[10px] text-slate-400">${r.orderCount} đơn • ${r.phone || ''}</p>
+                </td>
+                <td class="p-2 text-right text-slate-700">${fmtVND(r.totalPurchased)}</td>
+                <td class="p-2 text-right text-emerald-700">${fmtVND(r.totalPaid)}</td>
+                <td class="p-2 text-right font-extrabold ${r.currentDebt > 0 ? 'text-rose-600' : 'text-slate-400'}">${fmtVND(r.currentDebt)}</td>
+              </tr>
+            `).join('') : '<tr><td colspan="4" class="p-4 text-center text-slate-400">Chưa có dữ liệu đơn hàng</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
   let customerCatalogHtml = `
     <div class="card p-3.5 space-y-3 border-emerald-200">
       <div class="flex items-center justify-between gap-2">
@@ -2892,28 +3150,31 @@ function renderAdminTab() {
       </div>
       <input id="admin-cust-search" oninput="filterAdminCustomers()" class="inp !py-1.5" placeholder="Tìm nhanh tên hiển thị, cửa hàng, SĐT...">
       <div class="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-        ${store.customers.map(c => `
-          <div class="admin-cust-row py-2 flex items-center justify-between gap-2 text-xs ${c.active ? '' : 'opacity-50'}"
-               data-search="${(`${c.displayName || ''} ${c.name || ''} ${c.phone || ''} ${c.address || ''}`).toLowerCase()}">
-            <div class="flex items-center gap-2 min-w-0">
-              ${c.photo
-                ? `<img src="${c.photo}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-200">`
-                : `<div class="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-store text-xs"></i></div>`
-              }
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded text-white font-bold text-[10px]" style="background:${c.pinColor || '#1e293b'}">${c.displayName || c.name}</span>
-                  <span class="font-semibold text-slate-800 truncate">${c.name}</span>
+        ${store.customers.map(c => {
+          const cachedImg = getCachedCustomerPhoto(c.customerId, c.photo);
+          return `
+            <div class="admin-cust-row py-2 flex items-center justify-between gap-2 text-xs ${c.active ? '' : 'opacity-50'}"
+                 data-search="${(`${c.displayName || ''} ${c.name || ''} ${c.phone || ''} ${c.address || ''}`).toLowerCase()}">
+              <div class="flex items-center gap-2 min-w-0">
+                ${cachedImg
+                  ? `<img src="${cachedImg}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-200">`
+                  : `<div class="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-store text-xs"></i></div>`
+                }
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-white font-bold text-[10px]" style="background:${c.pinColor || '#1e293b'}">${c.displayName || c.name}</span>
+                    <span class="font-semibold text-slate-800 truncate">${c.name}</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${c.active ? '🟢 Đang giao dịch' : '⏸ Ngừng HĐ'} • ${c.phone || 'Chưa có SĐT'}</p>
                 </div>
-                <p class="text-[11px] text-slate-500 truncate mt-0.5">${c.active ? '🟢 Đang giao dịch' : '⏸ Ngừng HĐ'} • ${c.phone || 'Chưa có SĐT'}</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="openEditCustomerModal('${c.customerId}')" class="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">Sửa</button>
+                ${isAdmin ? `<button onclick="deleteCustomer('${c.customerId}')" class="px-2 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold"><i class="fa-solid fa-trash-can"></i></button>` : ''}
               </div>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <button onclick="openEditCustomerModal('${c.customerId}')" class="px-2 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">Sửa</button>
-              ${isAdmin ? `<button onclick="deleteCustomer('${c.customerId}')" class="px-2 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold"><i class="fa-solid fa-trash-can"></i></button>` : ''}
-            </div>
-          </div>
-        `).join('')}
+          `;
+        }).join('')}
       </div>
     </div>
   `;
@@ -2953,7 +3214,7 @@ function renderAdminTab() {
     </div>
   `;
 
-  el.innerHTML = recHtml + settingsCardHtml + driverManagerHtml + customerCatalogHtml + productCatalogHtml;
+  el.innerHTML = recHtml + customerDebtReportHtml + settingsCardHtml + driverManagerHtml + customerCatalogHtml + productCatalogHtml;
 }
 
 window.openUnitManagerModal = () => {
