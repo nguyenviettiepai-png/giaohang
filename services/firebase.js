@@ -261,3 +261,18 @@ Trả JSON: {"summaryNote":"","items":[{"productId":"","quantity":1}]}`;
   const textOut = await callGeminiFast(apiKey, parts);
   return JSON.parse(textOut);
 }
+// Gửi riêng tọa độ GPS của lái xe mỗi 30 giây (siêu nhẹ, không tải lại toàn bộ dữ liệu)
+export async function pushDriverLocationOnly(store, userId, locationData) {
+  const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
+  if (!baseUrl || !navigator.onLine || !userId) return false;
+  try {
+    const res = await fetch(`${baseUrl}/sgddt_live/driverLocations/${encodeURIComponent(userId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(locationData)
+    });
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
+}
