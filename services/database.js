@@ -14,9 +14,9 @@ const DEFAULT_DATA = {
     trips: {}
   },
   users: [
-    { userId: 'u-admin', fullName: 'Nguyễn Viết Tiệp', username: 'admin', password: '123', role: 'admin', phone: '0988000111', plateNumber: '20C-999.99', vehicleName: 'Xe điều phối', routeColor: '#7c3aed', active: true },
-    { userId: 'u-drv1', fullName: 'Lái xe Hùng', username: 'hung', password: '123', role: 'driver', phone: '0988000222', plateNumber: '20C-123.45', vehicleName: 'Xe tải 1.5 tấn', routeColor: '#dc2626', active: true },
-    { userId: 'u-wh1', fullName: 'Thủ kho Mai', username: 'mai', password: '123', role: 'warehouse', phone: '0988000333', plateNumber: '', vehicleName: '', routeColor: '#0891b2', active: true }
+    { userId: 'u-admin', fullName: 'Nguyễn Viết Tiệp', username: 'admin', password: 'Tiep@123', role: 'admin', phone: '0988000111', plateNumber: '20C-999.99', vehicleName: 'Xe điều phối', routeColor: '#7c3aed', active: true },
+    { userId: 'u-drv1', fullName: 'Kiểm', username: 'Kiểm', password: '123', role: 'driver', phone: '0988000222', plateNumber: '20C-123.45', vehicleName: 'Xe tải 1.5 tấn', routeColor: '#dc2626', active: true },
+    { userId: 'u-wh1', fullName: 'Thu', username: 'Thu', password: '123', role: 'warehouse', phone: '0988000333', plateNumber: '', vehicleName: '', routeColor: '#0891b2', active: true }
   ],
   vehicles: [
     { vehicleId: 'v-01', plateNumber: '20C-123.45', vehicleName: 'Xe tải 1.5 tấn', maxWeightKg: 1500, active: true, note: 'Tuyến trung tâm' },
