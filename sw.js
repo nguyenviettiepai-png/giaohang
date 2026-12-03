@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sgddt-cache-v2.2';
+const CACHE_NAME = 'sgddt-cache-v2.4';
 const MAP_TILE_CACHE = 'sgddt-map-tiles-v1';
 
 const APP_ASSETS = [
@@ -33,11 +33,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = event.request.url;
 
-  if (url.includes('generativelanguage.googleapis.com') || url.includes('firebaseio.com') || url.includes('firebasedatabase.app')) {
+  if (
+    url.includes('generativelanguage.googleapis.com') ||
+    url.includes('firebaseio.com') ||
+    url.includes('firebasedatabase.app') ||
+    url.includes('router.project-osrm.org')
+  ) {
     return;
   }
 
-  if (url.includes('tile.openstreetmap.org') || url.includes('arcgisonline.com')) {
+  if (url.includes('tile.openstreetmap.org') || url.includes('google.com/vt')) {
     event.respondWith(
       caches.open(MAP_TILE_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);

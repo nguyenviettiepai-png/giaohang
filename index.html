@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Sổ Giao Hàng Điện Tử 2.2</title>
+<title>Sổ Giao Hàng Điện Tử 2.3</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -66,6 +66,18 @@
     border: 2px solid #fef08a !important;
   }
   .custom-div-pin { background: transparent; border: none; }
+  @keyframes pulseRing {
+    0% { transform: scale(0.85); opacity: 0.9; }
+    70% { transform: scale(1.65); opacity: 0; }
+    100% { transform: scale(1.65); opacity: 0; }
+  }
+  .next-stop-ring {
+    position: absolute;
+    width: 34px; height: 34px;
+    border-radius: 999px;
+    animation: pulseRing 1.6s infinite;
+    pointer-events: none;
+  }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
@@ -76,7 +88,7 @@
     <div class="text-center space-y-1">
       <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto text-xl shadow-md"><i class="fa-solid fa-truck-fast"></i></div>
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
-      <p class="text-xs text-slate-500">Phiên bản 2.2 • Chốt sổ chuẩn & Hủy chuyến xe quay đầu</p>
+      <p class="text-xs text-slate-500">Phiên bản 2.3 • Bản đồ đường phố & Định tuyến thực tế</p>
     </div>
     <div class="space-y-3">
       <div>
@@ -127,21 +139,22 @@
       <div class="bg-white/95 backdrop-blur px-3 py-2 border-b border-slate-200 space-y-1.5">
         <div class="flex items-center gap-1.5">
           <input id="map-search" oninput="renderMapMarkers()" class="inp !py-1.5" placeholder="Tìm tên hiển thị, cửa hàng, SĐT...">
-          <button type="button" id="btn-satellite" onclick="toggleMapLayer()" title="Chuyển bản đồ Vệ tinh / Đường phố" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-slate-700 border border-slate-200"><i class="fa-solid fa-satellite"></i></button>
-          <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i></button>
-          <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5"><i class="fa-solid fa-location-dot"></i>+ Khách</button>
+          <button type="button" id="btn-map-mode" onclick="cycleMapLayer()" title="Đổi nền bản đồ: Đường phố Google / Vệ tinh / OSM" class="btn btn-soft shrink-0 !py-1.5 !px-2.5 text-blue-700 border border-blue-200 text-[11px]"><i class="fa-solid fa-map"></i><span>Đường phố</span></button>
+          <button type="button" onclick="precacheCurrentMapArea()" title="Tải vùng bản đồ hiện tại để dùng Offline" class="btn btn-soft shrink-0 !py-1.5 !px-2 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-cloud-arrow-down"></i></button>
+          <button type="button" onclick="openNewCustomerModal()" class="btn btn-primary shrink-0 !py-1.5 !px-2.5"><i class="fa-solid fa-location-dot"></i>+ Khách</button>
         </div>
 
-        <!-- Thanh lọc tuyến xe -->
+        <!-- Thanh lọc tuyến xe & Quãng đường thực tế -->
         <div id="map-route-bar" class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
           <div class="flex items-center gap-1.5 min-w-0 flex-1">
             <span class="font-bold text-slate-600 shrink-0"><i class="fa-solid fa-route text-rose-600 mr-1"></i>Tuyến:</span>
-            <select id="map-trip-filter" onchange="renderMapMarkers()" class="bg-white border border-slate-300 rounded-lg px-2 py-0.5 font-bold text-slate-800 text-[11px] truncate max-w-[215px]"></select>
+            <select id="map-trip-filter" onchange="renderMapMarkers()" class="bg-white border border-slate-300 rounded-lg px-2 py-0.5 font-bold text-slate-800 text-[11px] truncate max-w-[180px]"></select>
+            <span id="route-distance-badge" class="hidden px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-extrabold text-[10px] shrink-0"></span>
           </div>
           <div class="flex items-center gap-2 shrink-0 text-[10px] font-bold">
-            <span class="flex items-center gap-1 text-rose-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span>Định giao</span>
-            <span class="flex items-center gap-1 text-emerald-600"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>Đã giao</span>
-            <span class="flex items-center gap-1 text-amber-600"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Phát sinh</span>
+            <span class="flex items-center gap-1 text-rose-600"><span class="w-2 h-2 rounded-full bg-rose-600 inline-block"></span>Định giao</span>
+            <span class="flex items-center gap-1 text-emerald-600"><span class="w-2 h-2 rounded-full bg-emerald-600 inline-block"></span>Đã giao</span>
+            <span class="flex items-center gap-1 text-amber-600"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>Phát sinh</span>
           </div>
         </div>
 
@@ -198,9 +211,12 @@ let map = null;
 let markersLayer = null;
 let routesLayer = null;
 let myLocationMarker = null;
-let osmLayer = null;
+
+// 3 lớp bản đồ: Đường phố Google (Mặc định), Vệ tinh, và OpenStreetMap
+let googleStreetsLayer = null;
 let satelliteLayer = null;
-let isSatellite = false;
+let osmLayer = null;
+let currentMapMode = 'google'; // 'google' | 'satellite' | 'osm'
 
 let draggingCustomerId = null;
 let draggingMarkerRef = null;
@@ -208,6 +224,7 @@ let currentPayMode = 'cash';
 let syncIntervalId = null;
 let selectedReconcileTripId = null;
 let isSyncingNow = false;
+const osrmRouteCache = new Map();
 
 const ROUTE_COLORS = ['#dc2626', '#2563eb', '#7c3aed', '#d97706', '#0891b2', '#db2777'];
 const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
@@ -392,7 +409,7 @@ function updateMapTripFilterDropdown() {
 
   let opts = '';
   if (currentUser?.role === 'admin') {
-    opts += `<option value="ALL">Tất cả xe đang chạy (${activeTrips.length} tuyến)</option>`;
+    opts += `<option value="ALL">Tất cả xe (${activeTrips.length})</option>`;
   }
   activeTrips.forEach(t => {
     const drv = store.users.find(u => u.userId === t.driverId);
@@ -435,18 +452,27 @@ function refreshAll(reloadLocal = true) {
 }
 
 // ==========================================
-// 1. BẢN ĐỒ LEAFLET + ĐỊNH TUYẾN RÚT GỌN
+// 1. BẢN ĐỒ ĐƯỜNG PHỐ GOOGLE + VỆ TINH + ĐỊNH TUYẾN BÁM ĐƯỜNG THỰC TẾ (OSRM)
 // ==========================================
 function initMap() {
   if (map) return;
   map = L.map('map').setView([22.1580, 105.5925], 15);
-  osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap',
-    maxZoom: 19
+
+  // 1. Nền Bản đồ Đường phố Google (Hiển thị rõ tên đường, ngõ ngách, trường học, chợ...)
+  googleStreetsLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+    attribution: '&copy; Google Maps Streets',
+    maxZoom: 20
   }).addTo(map);
 
-  satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    attribution: '&copy; Esri Satellite',
+  // 2. Nền Bản đồ Vệ tinh (Kết hợp nhãn đường phố)
+  satelliteLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+    attribution: '&copy; Google Hybrid Satellite',
+    maxZoom: 20
+  });
+
+  // 3. Nền OpenStreetMap (Hỗ trợ lưu Offline)
+  osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap',
     maxZoom: 19
   });
 
@@ -466,18 +492,28 @@ function initMap() {
   locateBtn.addTo(map);
 }
 
-window.toggleMapLayer = () => {
+window.cycleMapLayer = () => {
   if (!map) return;
-  isSatellite = !isSatellite;
-  const btn = document.getElementById('btn-satellite');
-  if (isSatellite) {
-    map.removeLayer(osmLayer);
+  const btn = document.getElementById('btn-map-mode');
+  map.removeLayer(googleStreetsLayer);
+  map.removeLayer(satelliteLayer);
+  map.removeLayer(osmLayer);
+
+  if (currentMapMode === 'google') {
+    currentMapMode = 'satellite';
     satelliteLayer.addTo(map);
-    btn.className = 'btn btn-amber shrink-0 !py-1.5 !px-2.5';
-  } else {
-    map.removeLayer(satelliteLayer);
+    btn.className = 'btn btn-amber shrink-0 !py-1.5 !px-2.5 text-[11px]';
+    btn.innerHTML = '<i class="fa-solid fa-satellite"></i><span>Vệ tinh</span>';
+  } else if (currentMapMode === 'satellite') {
+    currentMapMode = 'osm';
     osmLayer.addTo(map);
-    btn.className = 'btn btn-soft shrink-0 !py-1.5 !px-2.5 text-slate-700 border border-slate-200';
+    btn.className = 'btn btn-soft shrink-0 !py-1.5 !px-2.5 text-slate-700 border border-slate-300 text-[11px]';
+    btn.innerHTML = '<i class="fa-solid fa-map-pin"></i><span>Bản đồ OSM</span>';
+  } else {
+    currentMapMode = 'google';
+    googleStreetsLayer.addTo(map);
+    btn.className = 'btn btn-soft shrink-0 !py-1.5 !px-2.5 text-blue-700 border border-blue-200 text-[11px]';
+    btn.innerHTML = '<i class="fa-solid fa-map"></i><span>Đường phố</span>';
   }
 };
 
@@ -531,27 +567,64 @@ window.precacheCurrentMapArea = async () => {
   alert(`Đã tải xong ${okCount} mảnh bản đồ quanh khu vực này vào bộ nhớ Offline!`);
 };
 
-function createPinIcon(pinBgColor, stopNumber = null, isAdHoc = false) {
-  const badge = stopNumber !== null
-    ? `<span style="position:absolute;top:-6px;right:-6px;background:${isAdHoc ? '#f59e0b' : '#fef08a'};color:${isAdHoc ? '#ffffff' : '#854d0e'};border:1.5px solid #ffffff;border-radius:999px;min-width:19px;height:19px;padding:0 3px;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,0.3);">${isAdHoc ? '★' : stopNumber}</span>`
+// Gọi OSRM để vẽ tuyến bám sát đường giao thông thực tế & tính tổng km
+async function fetchRoadRouteGeometry(latLngPoints) {
+  if (!latLngPoints || latLngPoints.length < 2) return null;
+  const coordKey = latLngPoints.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
+  if (osrmRouteCache.has(coordKey)) return osrmRouteCache.get(coordKey);
+  if (!navigator.onLine) return null;
+
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordKey}?overview=full&geometries=geojson`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const route = data?.routes?.[0];
+    if (!route?.geometry?.coordinates) return null;
+
+    const result = {
+      latLngs: route.geometry.coordinates.map(c => [c[1], c[0]]),
+      distanceKm: (route.distance / 1000).toFixed(1),
+      durationMin: Math.max(1, Math.round(route.duration / 60))
+    };
+    osrmRouteCache.set(coordKey, result);
+    return result;
+  } catch (e) {
+    return null;
+  }
+}
+
+function createPinIcon(pinBgColor, stopNumber = null, isAdHoc = false, isDelivered = false, isNextStop = false) {
+  const centerContent = isDelivered
+    ? `<i class="fa-solid fa-check" style="color:#fff;font-size:13px;transform:rotate(45deg);"></i>`
+    : isAdHoc
+      ? `<i class="fa-solid fa-star" style="color:#fff;font-size:11px;transform:rotate(45deg);"></i>`
+      : stopNumber !== null
+        ? `<span style="color:#fff;font-size:12px;font-weight:900;transform:rotate(45deg);line-height:1;">${stopNumber}</span>`
+        : `<i class="fa-solid fa-store" style="color:#fff;font-size:10px;transform:rotate(45deg);"></i>`;
+
+  const ringHtml = isNextStop
+    ? `<span class="next-stop-ring" style="border: 3px solid ${pinBgColor}; background: ${pinBgColor}33;"></span>`
     : '';
+
+  const size = stopNumber !== null || isDelivered ? 34 : 26;
   return L.divIcon({
     className: 'custom-div-pin',
-    iconSize: [30, 36],
-    iconAnchor: [15, 36],
-    popupAnchor: [0, -34],
+    iconSize: [size, size + 6],
+    iconAnchor: [size / 2, size + 6],
+    popupAnchor: [0, -(size + 4)],
     html: `
-      <div style="position:relative;width:30px;height:36px;display:flex;align-items:center;justify-content:center;">
-        <div style="width:28px;height:28px;border-radius:50% 50% 50% 0;background:${pinBgColor};transform:rotate(-45deg);border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">
-          <i class="fa-solid fa-store" style="color:#fff;font-size:11px;transform:rotate(45deg);"></i>
+      <div style="position:relative;width:${size}px;height:${size + 6}px;display:flex;align-items:center;justify-content:center;">
+        ${ringHtml}
+        <div style="width:${size - 2}px;height:${size - 2}px;border-radius:50% 50% 50% 0;background:${pinBgColor};transform:rotate(-45deg);border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;">
+          ${centerContent}
         </div>
-        ${badge}
       </div>
     `
   });
 }
 
-window.renderMapMarkers = () => {
+window.renderMapMarkers = async () => {
   if (!markersLayer || !routesLayer) return;
   if (draggingCustomerId) return;
   markersLayer.clearLayers();
@@ -564,19 +637,25 @@ window.renderMapMarkers = () => {
     : activeTrips.filter(t => t.tripId === selectedTripFilter);
 
   const stopStateMap = {};
+  let totalRouteKm = 0;
+  let totalRouteMin = 0;
 
-  tripsToDraw.forEach((trip, idx) => {
+  for (let idx = 0; idx < tripsToDraw.length; idx++) {
+    const trip = tripsToDraw[idx];
     const drv = store.users.find(u => u.userId === trip.driverId);
     const driverColor = trip.routeColor || drv?.routeColor || ROUTE_COLORS[idx % ROUTE_COLORS.length];
     const stops = [...(trip.plannedStops || [])].sort((a, b) => (a.seq || 999) - (b.seq || 999));
+
+    // Xác định điểm chưa giao đầu tiên (điểm kế tiếp xe đang tới)
+    const firstPendingStop = stops.find(s => s.status !== 'delivered');
 
     const pendingLatLngs = [];
     const drvLoc = store.driverLocations?.[trip.driverId];
     if (drvLoc?.lat && drvLoc?.lng) {
       pendingLatLngs.push([drvLoc.lat, drvLoc.lng]);
       L.circleMarker([drvLoc.lat, drvLoc.lng], {
-        radius: 9, color: '#fff', weight: 2.5, fillColor: driverColor, fillOpacity: 1
-      }).addTo(routesLayer).bindTooltip(`Xe: ${drv?.fullName || trip.driverName}`, { permanent: true, direction: 'bottom' });
+        radius: 10, color: '#fff', weight: 3, fillColor: driverColor, fillOpacity: 1
+      }).addTo(routesLayer).bindTooltip(`🚚 Xe: ${drv?.fullName || trip.driverName}`, { permanent: true, direction: 'bottom' });
     }
 
     stops.forEach(st => {
@@ -586,6 +665,7 @@ window.renderMapMarkers = () => {
         seq: st.seq,
         status: st.status,
         isAdHoc: Boolean(st.isAdHoc),
+        isNextStop: firstPendingStop && firstPendingStop.customerId === st.customerId,
         driverColor,
         driverName: drv?.fullName || trip.driverName || '',
         tripId: trip.tripId
@@ -596,48 +676,81 @@ window.renderMapMarkers = () => {
     });
 
     if (pendingLatLngs.length >= 2) {
-      L.polyline(pendingLatLngs, {
-        color: driverColor,
-        weight: 4.5,
-        opacity: 0.9,
-        dashArray: '8, 6'
-      }).addTo(routesLayer);
+      const roadRoute = await fetchRoadRouteGeometry(pendingLatLngs);
+      if (roadRoute && roadRoute.latLngs.length >= 2) {
+        totalRouteKm += Number(roadRoute.distanceKm);
+        totalRouteMin += Number(roadRoute.durationMin);
+        L.polyline(roadRoute.latLngs, { color: '#ffffff', weight: 8, opacity: 0.85 }).addTo(routesLayer);
+        L.polyline(roadRoute.latLngs, { color: driverColor, weight: 5, opacity: 0.95 }).addTo(routesLayer);
+      } else {
+        L.polyline(pendingLatLngs, {
+          color: driverColor,
+          weight: 4.5,
+          opacity: 0.85,
+          dashArray: '8, 6'
+        }).addTo(routesLayer);
+      }
     }
-  });
+  }
+
+  const distBadge = document.getElementById('route-distance-badge');
+  if (distBadge) {
+    if (totalRouteKm > 0) {
+      distBadge.textContent = `${totalRouteKm.toFixed(1)} km • ~${totalRouteMin} phút`;
+      distBadge.classList.remove('hidden');
+    } else {
+      distBadge.classList.add('hidden');
+    }
+  }
 
   const kw = (document.getElementById('map-search')?.value || '').toLowerCase().trim();
   const list = store.customers.filter(c => c.active && (!kw || `${c.displayName || ''} ${c.name} ${c.phone} ${c.address}`.toLowerCase().includes(kw)));
+  const hasActiveRoute = Object.keys(stopStateMap).length > 0;
 
   list.forEach(c => {
     const stInfo = stopStateMap[c.customerId];
-    let pinBg = c.pinColor || '#2563eb';
+    // Khách ngoài tuyến làm mờ nhẹ (#64748b) khi đang có xe chạy để nổi bật các nút thuộc lộ trình
+    let pinBg = c.pinColor || (hasActiveRoute ? '#64748b' : '#2563eb');
     let tooltipClass = 'pin-label-tooltip';
     let labelPrefix = '';
+    let isDelivered = false;
+    let isNextStop = false;
 
     if (stInfo) {
       if (stInfo.status === 'delivered') {
-        pinBg = '#059669';
+        isDelivered = true;
+        pinBg = stInfo.isAdHoc ? '#d97706' : '#059669';
         tooltipClass += stInfo.isAdHoc ? ' pin-label-adhoc' : ' pin-label-delivered';
         labelPrefix = stInfo.isAdHoc ? `★ Phát sinh • ` : `✓ #${stInfo.seq} `;
       } else {
-        pinBg = '#dc2626';
+        // Dùng đúng màu tuyến của lái xe cho nút chưa giao
+        pinBg = stInfo.driverColor || '#dc2626';
+        isNextStop = Boolean(stInfo.isNextStop);
         tooltipClass += ' pin-label-pending';
-        labelPrefix = `#${stInfo.seq} `;
+        labelPrefix = isNextStop ? `▶ #${stInfo.seq} ` : `#${stInfo.seq} `;
       }
     }
 
     const marker = L.marker([c.latitude, c.longitude], {
-      icon: createPinIcon(pinBg, stInfo ? stInfo.seq : null, stInfo?.isAdHoc)
+      icon: createPinIcon(pinBg, stInfo ? stInfo.seq : null, stInfo?.isAdHoc, isDelivered, isNextStop),
+      zIndexOffset: isNextStop ? 1000 : (stInfo ? 500 : 0)
     }).addTo(markersLayer);
 
     const labelText = (c.displayName || c.name || '').trim();
     if (labelText) {
-      marker.bindTooltip(`${labelPrefix}${labelText}`, {
+      const tooltip = marker.bindTooltip(`${labelPrefix}${labelText}`, {
         permanent: true,
         direction: 'top',
-        offset: [0, -36],
+        offset: [0, -38],
         className: tooltipClass
       });
+      // Tô nền nhãn tên khách theo đúng màu tuyến xe để nhìn từ xa cực rõ
+      if (stInfo && !isDelivered) {
+        setTimeout(() => {
+          const el = tooltip.getTooltip()?.getElement();
+          if (el) el.style.setProperty('background', pinBg, 'important');
+        }, 0);
+      }
     }
 
     const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
@@ -651,7 +764,7 @@ window.renderMapMarkers = () => {
       ? `<div style="background:${stInfo.status === 'delivered' ? '#ecfdf5' : '#fef2f2'};border:1px solid ${stInfo.status === 'delivered' ? '#a7f3d0' : '#fecaca'};color:${stInfo.status === 'delivered' ? '#065f46' : '#b91c1c'};padding:4px 7px;border-radius:8px;font-size:11px;font-weight:700;margin-bottom:6px;">
           ${stInfo.status === 'delivered'
             ? `${stInfo.isAdHoc ? '★ Khách phát sinh trên tuyến' : `Điểm #${stInfo.seq}`} • Đã giao (${stInfo.driverName})`
-            : `Điểm định giao #${stInfo.seq} • Xe: ${stInfo.driverName}`}
+            : `${isNextStop ? '▶ Điểm kế tiếp' : 'Điểm định giao'} #${stInfo.seq} • Xe: ${stInfo.driverName}`}
          </div>`
       : '';
 
@@ -1035,7 +1148,6 @@ function renderTripsTab() {
           </div>
         </div>
 
-        <!-- Bảng cân đối hàng hóa trên xe -->
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-1.5">
             <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe:</p>
@@ -1065,7 +1177,6 @@ function renderTripsTab() {
           </div>
         </div>
 
-        <!-- Danh sách điểm định giao đã tag -->
         <div class="bg-rose-50/60 rounded-xl p-2.5 border border-rose-200 space-y-1.5">
           <div class="flex items-center justify-between text-[11px] font-bold">
             <span class="text-rose-700"><i class="fa-solid fa-location-dot mr-1"></i>Tuyến định giao (${pendingStops.length} điểm đỏ còn lại):</span>
@@ -1087,7 +1198,6 @@ function renderTripsTab() {
           ` : ''}
         </div>
 
-        <!-- 2 NÚT THAO TÁC CHÍNH -->
         ${active.status === 'loading' ? `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
             <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose py-2.5 shadow-sm">
@@ -1146,9 +1256,6 @@ window.createTrip = async () => {
   openLoadWarehouseModal(trip.tripId);
 };
 
-// ==========================================
-// ADMIN XÓA / HỦY CHUYẾN (XE QUAY ĐẦU HOÀN CẢ XE VỀ KHO)
-// ==========================================
 window.openCancelTripModal = (tripId) => {
   if (currentUser?.role !== 'admin') return alert('Chỉ tài khoản Admin mới có quyền xóa chuyến!');
   const trip = store.trips.find(t => t.tripId === tripId);
@@ -1237,7 +1344,6 @@ window.confirmDeleteAndReturnTrip = async (tripId) => {
   if (!trip) return;
   if (!confirm(`Xác nhận XÓA HẲN chuyến ${trip.driverName} (${trip.plateNumber || trip.tripCode}) và hoàn trả toàn bộ hàng trên xe về kho?`)) return;
 
-  // Trả các đơn pending của chuyến này về trạng thái chờ xếp tuyến (không xóa đơn khách đã đặt)
   store.orders.forEach(o => {
     if (o.tripId === tripId && o.status === 'pending') {
       o.tripId = null;
@@ -1246,7 +1352,6 @@ window.confirmDeleteAndReturnTrip = async (tripId) => {
     }
   });
 
-  // Đánh dấu xóa chuyến trên toàn bộ thiết bị & dọn lịch sử xuất kho của chuyến bị hủy
   store.deletedIds = store.deletedIds || { customers: {}, products: {}, users: {}, orders: {}, trips: {} };
   store.deletedIds.trips[tripId] = Date.now();
   store.trips = store.trips.filter(t => t.tripId !== tripId);
@@ -2446,7 +2551,7 @@ window.confirmAssignOrdersToTrip = async () => {
 };
 
 // ==========================================
-// 6. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN (LỌC CHUYẾN TRONG 2 NGÀY)
+// 6. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN
 // ==========================================
 window.openCloudAiSettingsModal = () => {
   showModal(`
@@ -2620,7 +2725,6 @@ function renderAdminTab() {
   const isAdmin = currentUser?.role === 'admin';
   const drivers = store.users.filter(u => u.role === 'driver');
 
-  // Chỉ giữ lại các chuyến đang chạy hoặc chuyến đã chốt trong vòng 2 ngày
   const recentTrips = pruneOldSettledTrips(store.trips);
   const visibleTrips = isAdmin
     ? recentTrips
