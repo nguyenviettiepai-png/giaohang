@@ -211,7 +211,14 @@ if ('serviceWorker' in navigator) {
 let store = loadStore();
 store.trips = pruneOldSettledTrips(store.trips);
 saveStore(store);
-
+if (isCloudSyncEnabled(store) && navigator.onLine) {
+  pullStateFromCloud(store).then(remote => {
+    if (remote && Array.isArray(remote.users)) {
+      store = { ...store, ...remote, settings: store.settings };
+      saveStore(store);
+    }
+  });
+}
 let currentUser = null;
 let map = null;
 let markersLayer = null;
