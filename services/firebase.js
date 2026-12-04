@@ -335,7 +335,8 @@ async function callGeminiFast(apiKey, parts) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
-      const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model.name}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const cleanKey = String(apiKey || '').replace(/\s+/g, '');
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model.name + ':generateContent';
       const genConfig = {
         temperature: 0.1,
         responseMimeType: 'application/json'
@@ -347,7 +348,10 @@ async function callGeminiFast(apiKey, parts) {
       const response = await fetch(url, {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey
+        },
         body: JSON.stringify({
           contents: [{ parts }],
           generationConfig: genConfig
