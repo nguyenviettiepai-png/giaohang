@@ -417,6 +417,7 @@ window.handleLogin = async (isAuto = false) => {
 
   updateOnlineBadge();
   initMap();
+  setTimeout(() => map && map.invalidateSize(), 200);
   refreshAll();
   startAutoCloudSync();
   startAutoDriverGPS();
@@ -1324,6 +1325,19 @@ function renderTripsTab() {
         </div>
 
         <div class="space-y-1.5">
+          ${(() => {
+            const tripPending = store.orders.filter(o => o.tripId === active.tripId && o.status === 'pending');
+            if (!tripPending.length) return '';
+            const sumMap = {};
+            tripPending.forEach(o => (o.items || []).forEach(it => {
+              const key = `${it.productNameSnapshot} (${it.unitSnapshot})`;
+              sumMap[key] = (sumMap[key] || 0) + Number(it.quantityOrdered || 0);
+            }));
+            const summaryText = Object.entries(sumMap).map(([k, v]) => `<b>${v}</b> ${k}`).join(' • ');
+            return `<div class="bg-amber-50 border border-amber-200 rounded-xl p-2 text-[11px] text-amber-950">
+              <span class="font-bold text-amber-800"><i class="fa-solid fa-clipboard-list mr-1"></i>Hàng tối thiểu theo ${tripPending.length} đơn đặt:</span> ${summaryText}
+            </div>`;
+          })()}
           <div class="flex items-center justify-between gap-1.5">
             <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe:</p>
             <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-white bg-indigo-600 px-2.5 py-1.5 rounded-lg shadow-sm"><i class="fa-solid fa-camera mr-1"></i>AI Chụp / Xuất kho</button>
@@ -1429,7 +1443,7 @@ window.createTrip = async () => {
   await persistAndSync();
   refreshAll();
   startAutoDriverGPS();
-  openLoadWarehouseModal(trip.tripId);
+  showSyncToast('Đã tạo chuyến mới! Hãy sang tab Đơn hàng để gán đơn đặt trước.', 'success');
 };
 
 window.openCancelTripModal = (tripId) => {
@@ -2472,29 +2486,34 @@ function renderOrdersTab() {
     </div>
 
     <div class="flex items-center justify-between gap-2">
-      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Danh sách đơn hàng (${store.orders.length})</h3>
-      <button type="button" onclick="openAiZaloModal()" class="btn btn-primary !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-camera"></i>Chụp ảnh / AI lên đơn</button>
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Đơn hàng (${store.orders.length})</h3>
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="openManualPreOrderModal()" class="btn btn-emerald !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-plus"></i>Lên đơn</button>
+        <button type="button" onclick="openAiZaloModal()" class="btn btn-primary !py-1.5 !px-2.5 !text-[11px]"><i class="fa-solid fa-camera"></i>AI Đơn</button>
+      </div>
     </div>
     <div class="space-y-2.5">
       ${store.orders.length ? store.orders.map(o => {
         const cust = store.customers.find(c => c.customerId === o.customerId);
         const drv = store.users.find(u => u.userId === o.driverId);
+        const trip = store.trips.find(t => t.tripId === o.tripId);
         const isPending = o.status === 'pending';
         return `
           <div class="card p-3 space-y-1.5 text-xs ${isPending ? 'border-rose-300 bg-rose-50/30' : ''}">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-700'}">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${isPending ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-700'}">
                   ${isPending ? 'CHỜ GIAO' : 'ĐÃ GIAO'}
                 </span>
                 <span class="font-bold text-slate-900 truncate">${cust?.displayName || cust?.name || 'Khách lẻ'}</span>
-                ${drv ? `<span class="text-[10px] text-slate-400">(${drv.fullName})</span>` : ''}
+                ${trip ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 shrink-0">${trip.driverName}</span>` : drv ? `<span class="text-[10px] text-slate-400">(${drv.fullName})</span>` : ''}
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button onclick="cancelOrDeleteOrder('${o.orderId}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]" title="Hủy đơn"><i class="fa-solid fa-trash-can"></i></button>
+                ${isPending ? `<button onclick="openQuickAssignOrderModal('${o.orderId}')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px]">+ Chuyến</button>` : ''}
                 ${!isPending ? `<button onclick="openReturnOrderModal('${o.orderId}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px]">Hoàn</button>` : ''}
                 <button onclick="openOrderForm('${o.customerId}', '${o.orderId}')" class="px-2.5 py-1 rounded-lg ${isPending ? 'bg-rose-600 text-white' : 'bg-blue-50 text-blue-700'} font-semibold text-[11px]">
-                  ${isPending ? 'Giao ngay' : 'Sửa'}
+                  ${isPending ? 'Giao' : 'Sửa'}
                 </button>
               </div>
             </div>
@@ -2550,7 +2569,7 @@ window.openAiZaloModal = () => {
               <button type="button" id="ai-order-img-clear" onclick="clearAiOrderImage()" class="hidden px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Xóa ảnh</button>
               <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer text-[11px]">
                 <i class="fa-solid fa-camera mr-1"></i>Chụp / Chọn ảnh
-                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-order-img-prev', 'ai-order-img-data', 480, 0.55); document.getElementById('ai-order-img-clear').classList.remove('hidden');">
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-order-img-prev', 'ai-order-img-data', 640, 0.65); document.getElementById('ai-order-img-clear').classList.remove('hidden');">
               </label>
             </div>
           </div>
@@ -3462,6 +3481,207 @@ function showModal(html) {
   document.getElementById('modal-backdrop').classList.remove('hidden');
 }
 window.closeModal = () => document.getElementById('modal-backdrop').classList.add('hidden');
+
+// Lên đơn đặt trước thủ công (không cần tạo chuyến trước)
+window.openManualPreOrderModal = () => {
+  const activeCustomers = store.customers.filter(c => c.active);
+  const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-emerald-700 uppercase">Lên đơn đặt trước thủ công</span>
+        <h3 class="font-bold text-sm text-slate-900">Tạo đơn chờ giao</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <div class="space-y-2.5 text-xs">
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 mb-1">1. Chọn khách hàng (*)</label>
+        <input id="mpo-cust-search" oninput="filterManualOrderCustomers()" class="inp !py-1.5 mb-1.5" placeholder="Gõ tên hiển thị, cửa hàng hoặc SĐT để lọc...">
+        <select id="mpo-customer" class="inp font-bold">
+          ${activeCustomers.map(c => `<option value="${c.customerId}">${c.displayName || c.name}${c.phone ? ` - ${c.phone}` : ''}</option>`).join('')}
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 mb-1">2. Chọn số lượng mặt hàng (*)</label>
+        <div class="space-y-1.5 max-h-[38vh] overflow-y-auto pr-0.5">
+          ${store.products.filter(p => p.active).map(p => `
+            <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
+              <div>
+                <p class="font-bold text-slate-800">${p.name}</p>
+                <span class="text-[10px] text-slate-500">ĐVT: <b>${p.unit}</b> • ${fmtVND(p.basePrice)}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onpointerdown="startHoldStep('mpo-qty-${p.productId}', -1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-slate-200 text-slate-700">-</button>
+                <input type="number" min="0" value="0" id="mpo-qty-${p.productId}" class="inp !w-16 !h-10 text-center font-extrabold text-sm bg-white">
+                <button type="button" onpointerdown="startHoldStep('mpo-qty-${p.productId}', 1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-blue-600 text-white">+</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 mb-1">3. Gán luôn vào chuyến (Tùy chọn)</label>
+        <select id="mpo-trip" class="inp bg-white">
+          <option value="">-- Để ở danh sách CHỜ GIAO (Chưa gán chuyến) --</option>
+          ${activeTrips.map(t => `<option value="${t.tripId}">Gán luôn cho: ${t.driverName} (${t.plateNumber || t.tripCode})</option>`).join('')}
+        </select>
+      </div>
+
+      <input id="mpo-note" class="inp" placeholder="Ghi chú đơn đặt (VD: Giao sáng mai...)">
+
+      <button type="button" onclick="saveManualPreOrder()" class="btn btn-emerald w-full py-3 shadow-md">
+        <i class="fa-solid fa-check-circle"></i>Lưu đơn đặt trước
+      </button>
+    </div>
+  `);
+};
+
+window.filterManualOrderCustomers = () => {
+  const kw = (document.getElementById('mpo-cust-search')?.value || '').toLowerCase().trim();
+  const sel = document.getElementById('mpo-customer');
+  if (!sel) return;
+  const filtered = store.customers.filter(c => c.active && (!kw || `${c.displayName || ''} ${c.name || ''} ${c.phone || ''}`.toLowerCase().includes(kw)));
+  sel.innerHTML = filtered.map(c => `<option value="${c.customerId}">${c.displayName || c.name}${c.phone ? ` - ${c.phone}` : ''}</option>`).join('');
+};
+
+window.saveManualPreOrder = async () => {
+  const customerId = document.getElementById('mpo-customer')?.value;
+  if (!customerId) return alert('Vui lòng chọn khách hàng!');
+
+  const items = [];
+  let total = 0;
+  store.products.filter(p => p.active).forEach(p => {
+    const qty = Math.max(0, Number(document.getElementById('mpo-qty-' + p.productId)?.value || 0));
+    if (qty > 0) {
+      const eff = getEffectivePrice(store, customerId, p.productId);
+      total += qty * eff.price;
+      items.push({
+        productId: p.productId,
+        productNameSnapshot: p.name,
+        unitSnapshot: p.unit,
+        quantityOrdered: qty,
+        quantityDelivered: qty,
+        unitPrice: eff.price,
+        lineDeliveredTotal: qty * eff.price
+      });
+    }
+  });
+
+  if (!items.length) return alert('Vui lòng chọn số lượng ít nhất 1 mặt hàng!');
+
+  const tripId = document.getElementById('mpo-trip')?.value || null;
+  const trip = tripId ? store.trips.find(t => t.tripId === tripId) : null;
+  const note = document.getElementById('mpo-note')?.value.trim() || 'Đơn đặt trước';
+
+  const newOrd = {
+    orderId: uid('ord'),
+    tripId: trip ? trip.tripId : null,
+    customerId,
+    driverId: trip ? trip.driverId : null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    status: 'pending',
+    items,
+    orderedTotal: total,
+    deliveredTotal: total,
+    cashPaid: 0,
+    transferPaid: 0,
+    debtAmount: total,
+    note
+  };
+
+  store.orders.unshift(newOrd);
+
+  if (trip) {
+    trip.plannedStops = trip.plannedStops || [];
+    if (!trip.plannedStops.some(s => s.customerId === customerId)) {
+      trip.plannedStops.push({
+        customerId,
+        seq: trip.plannedStops.length + 1,
+        status: 'pending',
+        isAdHoc: false
+      });
+    }
+    trip.updatedAt = new Date().toISOString();
+  }
+
+  saveStore(store);
+  await syncSingleOrderToCloud(store, newOrd);
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+  showSyncToast(trip ? `Đã tạo đơn và gán vào chuyến ${trip.driverName}!` : 'Đã lưu vào danh sách Đơn chờ giao!', 'success');
+};
+
+// Gán nhanh 1 đơn chờ vào chuyến bất kỳ
+window.openQuickAssignOrderModal = (orderId) => {
+  const ord = store.orders.find(o => o.orderId === orderId);
+  if (!ord) return;
+  const cust = store.customers.find(c => c.customerId === ord.customerId);
+  const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+
+  if (!activeTrips.length) {
+    return alert('Hiện chưa có chuyến nào đang mở. Hãy sang tab "Chuyến & Xe" tạo chuyến trước rồi gán đơn vào nhé!');
+  }
+
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-indigo-700 uppercase">Gán đơn chờ vào chuyến</span>
+        <h3 class="font-bold text-sm text-slate-900">${cust?.displayName || cust?.name || 'Khách hàng'}</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-2.5 text-xs">
+      <p class="text-slate-600 bg-slate-50 p-2 rounded-xl border border-slate-200">
+        ${(ord.items || []).map(i => `${i.productNameSnapshot}: <b>${i.quantityOrdered}</b> ${i.unitSnapshot}`).join(' • ')}
+      </p>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 mb-1">Chọn chuyến xe giao đơn này:</label>
+        <select id="qao-trip-select" class="inp font-bold">
+          ${activeTrips.map(t => `<option value="${t.tripId}" ${ord.tripId === t.tripId ? 'selected' : ''}>${t.driverName} (${t.plateNumber || t.tripCode})</option>`).join('')}
+        </select>
+      </div>
+      <button type="button" onclick="confirmQuickAssignOrder('${orderId}')" class="btn btn-primary w-full py-3">
+        <i class="fa-solid fa-check"></i>Xác nhận gán vào chuyến
+      </button>
+    </div>
+  `);
+};
+
+window.confirmQuickAssignOrder = async (orderId) => {
+  const ord = store.orders.find(o => o.orderId === orderId);
+  const tripId = document.getElementById('qao-trip-select')?.value;
+  const trip = store.trips.find(t => t.tripId === tripId);
+  if (!ord || !trip) return;
+
+  ord.tripId = trip.tripId;
+  ord.driverId = trip.driverId;
+  ord.updatedAt = new Date().toISOString();
+
+  trip.plannedStops = trip.plannedStops || [];
+  if (!trip.plannedStops.some(s => s.customerId === ord.customerId)) {
+    trip.plannedStops.push({
+      customerId: ord.customerId,
+      seq: trip.plannedStops.length + 1,
+      status: 'pending',
+      isAdHoc: false
+    });
+  }
+  trip.updatedAt = new Date().toISOString();
+
+  saveStore(store);
+  await syncSingleOrderToCloud(store, ord);
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+  showSyncToast(`Đã gán đơn của khách vào chuyến ${trip.driverName}!`, 'success');
+};
 </script>
 </body>
 </html>
