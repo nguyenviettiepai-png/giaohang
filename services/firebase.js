@@ -1,4 +1,4 @@
-// services/firebase.js - Phiên bản 3.0 (Tách kho ảnh, ghi đơn độc lập & đồng bộ nhanh)
+// services/firebase.js - Phiên bản 3.1 (Tối ưu AI Gemini 2.5 tốc độ cao & đồng bộ Key)
 const LOCAL_PHOTO_CACHE_KEY = 'sgddt_photo_cache_v1';
 
 function cleanDbUrl(url) {
@@ -188,7 +188,6 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
     const activeAndRecentTrips = pruneOldSettledTrips(mergedTrips);
     const validTripIds = new Set(activeAndRecentTrips.map(t => t.tripId));
 
-    // Tách ảnh Base64 khỏi danh sách khách hàng trước khi đẩy lên nhánh chính
     const rawCustomers = remote
       ? mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers)
       : store.customers;
@@ -203,7 +202,6 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
       slimCustomers.push({ ...restCustomer, hasPhoto });
     }
 
-    // Chuyển danh sách đơn hàng thành Object Map theo orderId để không bao giờ bị ghi đè chéo
     const mergedOrdersList = forceOverwrite
       ? store.orders
       : (remote ? mergeByKey(store.orders, remote.orders, 'orderId', mergedDeleted.orders) : store.orders);
@@ -214,8 +212,12 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
       }
     });
 
+    const localKey = (store?.settings?.geminiApiKey || '').trim();
+    const sharedKey = localKey || remote?.sharedGeminiKey || '';
+
     const payload = {
       deletedIds: mergedDeleted,
+      sharedGeminiKey: sharedKey,
       users: remote ? mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users) : store.users,
       customers: slimCustomers,
       products: remote ? mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products) : store.products,
@@ -251,6 +253,10 @@ export async function pullStateFromCloud(store) {
     const remote = await res.json();
     if (!remote || typeof remote !== 'object') return null;
 
+    if (remote.sharedGeminiKey && store?.settings) {
+      store.settings.geminiApiKey = remote.sharedGeminiKey.trim();
+    }
+
     const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote.deletedIds);
     const remoteOrdersRaw = normalizeList(remote.orders);
     const mergedOrders = (remote.orders === undefined || remote.orders === null) && remote.resetOrdersAt
@@ -262,7 +268,6 @@ export async function pullStateFromCloud(store) {
     );
     const validTripIds = new Set(mergedTrips.map(t => t.tripId));
 
-    // Giữ lại ảnh đã lưu trong bộ nhớ đệm máy khi kéo dữ liệu nhẹ từ đám mây
     const photoCache = loadPhotoCacheMap();
     const mergedCustomers = mergeByKey(store.customers, remote.customers, 'customerId', mergedDeleted.customers).map(c => {
       if (c.photo && c.photo.startsWith('data:image')) {
@@ -309,51 +314,70 @@ export async function pushDriverLocationOnly(store, userId, locationData) {
 }
 
 // ==========================================
-// AI GEMINI (TỐC ĐỘ CAO + TỰ VƯỢT LỖI 503)
+// AI GEMINI (TỐC ĐỘ CAO + TƯƠNG THÍCH MỌI MODEL MỚI)
 // ==========================================
+function cleanJsonText(raw) {
+  return String(raw || '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
 async function callGeminiFast(apiKey, parts) {
-  const models = ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
+  const candidates = [
+    { name: 'gemini-2.5-flash', disableThinking: true },
+    { name: 'gemini-2.5-flash-lite', disableThinking: true },
+    { name: 'gemini-flash-latest', disableThinking: false }
+  ];
   let lastError = '';
 
-  for (const modelName of models) {
+  for (const model of candidates) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model.name}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const genConfig = {
+        temperature: 0.1,
+        responseMimeType: 'application/json'
+      };
+      if (model.disableThinking) {
+        genConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
       const response = await fetch(url, {
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json',
-            thinkingConfig: { thinkingBudget: 0 }
-          }
+          generationConfig: genConfig
         })
       });
 
       if (response.ok) {
         const data = await response.json();
-        return data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        return cleanJsonText(rawText);
       }
 
       const errText = await response.text();
-      lastError = `Lỗi Gemini (${response.status}): ${errText.slice(0, 120)}`;
-      if ([503, 429, 404].includes(response.status)) continue;
+      lastError = `Lỗi AI (${response.status}): ${errText.slice(0, 140)}`;
+      if ([400, 404, 429, 500, 503].includes(response.status)) {
+        continue;
+      }
       throw new Error(lastError);
     } catch (err) {
       if (err.name === 'AbortError') {
-        lastError = 'Mạng chậm quá 15 giây, đang thử model khác...';
+        lastError = 'Kết nối AI quá 25 giây, đang thử máy chủ dự phòng...';
         continue;
       }
+      if (lastError) continue;
       throw err;
     } finally {
       clearTimeout(timeoutId);
     }
   }
-  throw new Error(lastError || 'Máy chủ AI đang quá tải, vui lòng thử lại sau vài giây.');
+  throw new Error(lastError || 'Không thể kết nối AI. Hãy kiểm tra lại API Key trong Cài đặt.');
 }
 
 export async function parseZaloOrdersWithGemini(rawText, store, imageBase64DataUrl = '') {
@@ -397,7 +421,7 @@ Trả JSON mảng: [{"matchedCustomerId":"","customerNameRaw":"","phoneRaw":"","
 export async function parseWarehouseLoadWithGemini(imageBase64DataUrl, rawText, store) {
   const apiKey = (store?.settings?.geminiApiKey || '').trim();
   if (!apiKey) {
-    throw new Error('Chưa nhập Gemini API Key.');
+    throw new Error('Chưa nhập Gemini API Key. Vào "Danh mục & ĐS -> Cài đặt" để dán Key.');
   }
 
   const productList = store.products
