@@ -325,10 +325,10 @@ function cleanJsonText(raw) {
 
 async function callGeminiFast(apiKey, parts) {
   const candidates = [
-    { name: 'gemini-2.5-flash', disableThinking: true },
-    { name: 'gemini-2.5-flash-lite', disableThinking: true },
-    { name: 'gemini-flash-latest', disableThinking: false }
-  ];
+  { name: 'gemini-2.5-flash-lite', disableThinking: true },
+  { name: 'gemini-2.5-flash', disableThinking: true },
+  { name: 'gemini-flash-latest', disableThinking: false }
+];
   let lastError = '';
 
   for (const model of candidates) {
