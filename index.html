@@ -89,41 +89,32 @@
       <h1 class="font-bold text-lg text-slate-900">Sổ Giao Hàng Điện Tử</h1>
       <p class="text-xs text-slate-500">Hệ thống quản lý tuyến & giao nhận hàng hóa</p>
     </div>
-    <div class="space-y-3">
+    <form onsubmit="event.preventDefault(); handleLogin();" class="space-y-3">
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Tên đăng nhập</label>
-        <input id="login-user" class="inp" placeholder="Nhập tên đăng nhập">
+        <label for="login-user" class="block text-xs font-semibold text-slate-600 mb-1">Tên đăng nhập</label>
+        <input id="login-user" name="username" autocomplete="username" autocapitalize="none" class="inp" placeholder="Nhập tên đăng nhập">
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu</label>
-        <input id="login-pass" type="password" class="inp" placeholder="Nhập mật khẩu">
+        <label for="login-pass" class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu</label>
+        <div class="relative">
+          <input id="login-pass" name="password" type="password" autocomplete="current-password" class="inp pr-10" placeholder="Nhập mật khẩu">
+          <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="Hiện/ẩn mật khẩu">
+            <i id="pass-eye-icon" class="fa-solid fa-eye text-xs"></i>
+          </button>
+        </div>
       </div>
-      <button type="button" onclick="handleLogin()" class="btn btn-primary w-full py-3 shadow-md">Đăng nhập hệ thống</button>
-    </div>
+      <div class="flex items-center justify-between pt-0.5">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" id="login-remember" checked class="w-4 h-4 rounded accent-blue-600">
+          <span>Ghi nhớ đăng nhập trên máy này</span>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary w-full py-3 shadow-md">
+        <i class="fa-solid fa-right-to-bracket"></i>Đăng nhập hệ thống
+      </button>
+    </form>
   </div>
 </div>
-
-<!-- ỨNG DỤNG CHÍNH -->
-<div id="main-app" class="hidden min-h-screen max-w-4xl mx-auto bg-slate-50 flex flex-col relative shadow-xl">
-  <!-- HEADER -->
-  <header class="bg-white border-b border-slate-200 px-3.5 py-2.5 sticky top-0 z-30 flex items-center justify-between gap-2">
-    <div class="flex items-center gap-2 min-w-0">
-      <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-truck-fast text-xs"></i></div>
-      <div class="min-w-0">
-        <div class="flex items-center gap-1.5">
-          <span class="font-bold text-sm text-slate-900 truncate">Sổ Giao Hàng</span>
-          <span id="role-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Admin</span>
-          <span id="net-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Online</span>
-        </div>
-        <p id="active-trip-banner" class="text-[11px] text-slate-500 truncate">Chưa có chuyến đang chạy</p>
-      </div>
-    </div>
-    <div class="flex items-center gap-1.5">
-      <button type="button" id="sync-btn" onclick="manualCloudSync()" class="px-2 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold" title="Đồng bộ dữ liệu Online"><i class="fa-solid fa-rotate"></i></button>
-      <button type="button" id="ai-zalo-btn" onclick="openAiZaloModal()" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-sm"><i class="fa-solid fa-camera mr-1"></i>AI Đơn</button>
-      <button type="button" onclick="logout()" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center" title="Đăng xuất"><i class="fa-solid fa-right-from-bracket text-xs"></i></button>
-    </div>
-  </header>
 
   <!-- NỘI DUNG CÁC TAB -->
   <main class="flex-1 pb-36 md:pb-24">
@@ -359,11 +350,42 @@ window.viewFullPhoto = (photoUrl, title) => {
   `);
 };
 
-window.handleLogin = () => {
+const SAVED_AUTH_KEY = 'sgddt_saved_auth_v1';
+
+window.togglePasswordVisibility = () => {
+  const passInp = document.getElementById('login-pass');
+  const icon = document.getElementById('pass-eye-icon');
+  if (!passInp) return;
+  const isHidden = passInp.type === 'password';
+  passInp.type = isHidden ? 'text' : 'password';
+  if (icon) icon.className = isHidden ? 'fa-solid fa-eye-slash text-xs' : 'fa-solid fa-eye text-xs';
+};
+
+window.handleLogin = async (isAuto = false) => {
   const u = document.getElementById('login-user').value.trim();
   const p = document.getElementById('login-pass').value.trim();
-  const found = store.users.find(x => x.username === u && x.password === p && x.active);
-  if (!found) return alert('Sai tên đăng nhập hoặc mật khẩu!');
+  const remember = document.getElementById('login-remember')?.checked;
+
+  let found = store.users.find(x => x.username === u && x.password === p && x.active);
+  if (!found && isCloudSyncEnabled(store) && navigator.onLine) {
+    const remote = await pullStateFromCloud(store);
+    if (remote && Array.isArray(remote.users)) {
+      store = { ...store, ...remote, settings: store.settings };
+      saveStore(store);
+      found = store.users.find(x => x.username === u && x.password === p && x.active);
+    }
+  }
+  if (!found) {
+    if (!isAuto) alert('Sai tên đăng nhập hoặc mật khẩu!');
+    return;
+  }
+
+  if (remember) {
+    localStorage.setItem(SAVED_AUTH_KEY, JSON.stringify({ username: u, password: p, autoLogin: true }));
+  } else {
+    localStorage.removeItem(SAVED_AUTH_KEY);
+  }
+
   currentUser = found;
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('main-app').classList.remove('hidden');
@@ -384,9 +406,31 @@ window.logout = () => {
   clearInterval(syncIntervalId);
   clearInterval(gpsIntervalId);
   currentUser = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_AUTH_KEY) || 'null');
+    if (saved) {
+      saved.autoLogin = false;
+      localStorage.setItem(SAVED_AUTH_KEY, JSON.stringify(saved));
+    }
+  } catch (_) {}
   document.getElementById('main-app').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
 };
+
+// Tự động điền hoặc tự đăng nhập khi mở ứng dụng
+(function restoreSavedLogin() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_AUTH_KEY) || 'null');
+    if (!saved || !saved.username) return;
+    document.getElementById('login-user').value = saved.username;
+    document.getElementById('login-pass').value = saved.password || '';
+    const chk = document.getElementById('login-remember');
+    if (chk) chk.checked = true;
+    if (saved.autoLogin && saved.password) {
+      window.handleLogin(true);
+    }
+  } catch (_) {}
+})();
 
 window.switchTab = (tab) => {
   ['map', 'trips', 'orders', 'admin'].forEach(t => {
