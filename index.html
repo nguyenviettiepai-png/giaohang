@@ -18,11 +18,12 @@
   @media (min-width: 768px) {
     #map { height: calc(100vh - 148px); min-height: 410px; }
   }
-  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-  .inp { width: 100%; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem; font-size: 13px; outline: none; }
+  body { font-size: 15px; }
+  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 1.1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.04); }
+  .inp { width: 100%; border-radius: 0.85rem; background: #f8fafc; border: 1.5px solid #cbd5e1; padding: 0.7rem 0.85rem; font-size: 15px; outline: none; }
   .inp:focus { border-color: #2563eb; background: #fff; }
   .inp[readonly] { background: #e2e8f0; color: #475569; cursor: not-allowed; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; font-weight: 600; font-size: 13px; border-radius: 0.75rem; padding: 0.6rem 0.9rem; cursor: pointer; transition: 0.12s; user-select: none; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; font-weight: 700; font-size: 14px; border-radius: 0.85rem; padding: 0.72rem 1rem; cursor: pointer; transition: 0.12s; user-select: none; min-height: 44px; }
   .btn:active { transform: scale(0.96); }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-primary { background: #2563eb; color: #fff; }
@@ -31,9 +32,9 @@
   .btn-rose { background: #e11d48; color: #fff; }
   .btn-soft { background: #f1f5f9; color: #334155; }
   .step-btn {
-    width: 42px; height: 42px; border-radius: 12px;
+    width: 48px; height: 48px; border-radius: 14px;
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 18px; font-weight: 800; user-select: none; touch-action: manipulation;
+    font-size: 22px; font-weight: 800; user-select: none; touch-action: manipulation;
     transition: transform 0.08s;
   }
   .step-btn:active { transform: scale(0.92); }
@@ -186,10 +187,10 @@
 
   <!-- THANH ĐIỀU HƯỚNG DƯỚI -->
   <nav class="fixed bottom-[56px] md:bottom-0 inset-x-0 max-w-4xl mx-auto bg-white border-t border-b md:border-b-0 border-slate-200 rounded-t-2xl md:rounded-none shadow-[0_-4px_12px_rgba(0,0,0,0.06)] grid grid-cols-4 z-30">
-    <button type="button" onclick="switchTab('map')" id="nav-map" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-bold text-blue-600"><i class="fa-solid fa-map-location-dot text-base"></i>Bản đồ</button>
-    <button type="button" onclick="switchTab('trips')" id="nav-trips" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-route text-base"></i>Chuyến & Xe</button>
-    <button type="button" onclick="switchTab('orders')" id="nav-orders" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-receipt text-base"></i>Đơn hàng</button>
-    <button type="button" onclick="switchTab('admin')" id="nav-admin" class="py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500"><i class="fa-solid fa-sliders text-base"></i>Danh mục & ĐS</button>
+    <button type="button" onclick="switchTab('map')" id="nav-map" class="py-3 flex flex-col items-center gap-1 text-xs font-bold text-blue-600"><i class="fa-solid fa-map-location-dot text-lg"></i>Bản đồ</button>
+    <button type="button" onclick="switchTab('trips')" id="nav-trips" class="py-3 flex flex-col items-center gap-1 text-xs font-semibold text-slate-500"><i class="fa-solid fa-route text-lg"></i>Chuyến & Xe</button>
+    <button type="button" onclick="switchTab('orders')" id="nav-orders" class="py-3 flex flex-col items-center gap-1 text-xs font-semibold text-slate-500"><i class="fa-solid fa-receipt text-lg"></i>Đơn hàng</button>
+    <button type="button" onclick="switchTab('admin')" id="nav-admin" class="py-3 flex flex-col items-center gap-1 text-xs font-semibold text-slate-500"><i class="fa-solid fa-sliders text-lg"></i>Danh mục & ĐS</button>
   </nav>
 </div>
 
@@ -458,8 +459,8 @@ window.switchTab = (tab) => {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
     const nav = document.getElementById('nav-' + t);
     nav.className = t === tab
-      ? 'py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-bold text-blue-600'
-      : 'py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-semibold text-slate-500';
+      ? 'py-3 flex flex-col items-center gap-1 text-xs font-bold text-blue-600'
+      : 'py-3 flex flex-col items-center gap-1 text-xs font-semibold text-slate-500';
   });
   if (tab === 'map' && map) setTimeout(() => map.invalidateSize(), 150);
   refreshAll();
@@ -1274,25 +1275,25 @@ function renderTripsTab() {
   const defaultUser = deliveryUsers.find(u => u.userId === currentUser?.userId) || deliveryUsers[0];
 
   let html = `
-    <div class="card p-3.5 space-y-2.5">
-      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700"><i class="fa-solid fa-truck-ramp-box text-blue-600 mr-1.5"></i>Tạo chuyến giao mới</h3>
-      <div class="grid grid-cols-2 gap-2">
+    <div class="card p-4 space-y-3">
+      <h3 class="text-sm font-bold uppercase tracking-wider text-slate-800"><i class="fa-solid fa-truck-ramp-box text-blue-600 mr-1.5"></i>Tạo chuyến giao mới</h3>
+      <div class="grid grid-cols-2 gap-2.5">
         <div>
-          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Người giao hàng</label>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Người giao hàng</label>
           <select id="tr-driver" onchange="onTripDriverChange()" class="inp font-bold">
             ${deliveryUsers.map(d => `<option value="${d.userId}" ${d.userId === defaultUser?.userId ? 'selected' : ''}>${d.fullName}</option>`).join('')}
           </select>
         </div>
         <div>
-          <label class="block text-[10px] font-semibold text-slate-500 mb-1">Biển số xe</label>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Biển số xe</label>
           <input id="tr-plate" class="inp font-bold uppercase" value="${defaultUser?.plateNumber || ''}" placeholder="VD: 20C-123.45">
         </div>
       </div>
       <div>
-        <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên phương tiện</label>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Tên phương tiện</label>
         <input id="tr-vehname" class="inp" value="${defaultUser?.vehicleName || 'Xe tải 1.5 tấn'}" placeholder="VD: Xe tải 1.5 tấn">
       </div>
-      <button type="button" onclick="createTrip()" class="btn btn-primary w-full py-2.5"><i class="fa-solid fa-plus"></i>Khởi tạo chuyến (Tự sinh mã CG)</button>
+      <button type="button" onclick="createTrip()" class="btn btn-primary w-full"><i class="fa-solid fa-plus"></i>Khởi tạo chuyến (Tự sinh mã CG)</button>
     </div>
   `;
 
@@ -1302,109 +1303,162 @@ function renderTripsTab() {
     const pendingStops = stops.filter(s => s.status !== 'delivered');
     const deliveredStops = stops.filter(s => s.status === 'delivered');
 
+    const tripPendingOrders = store.orders.filter(o => o.tripId === active.tripId && o.status === 'pending');
+    const unassignedOrders = store.orders.filter(o => o.status === 'pending' && !o.tripId);
+    const orderedByProd = {};
+    tripPendingOrders.forEach(o => {
+      (o.items || []).forEach(it => {
+        orderedByProd[it.productId] = (orderedByProd[it.productId] || 0) + Number(it.quantityOrdered || 0);
+      });
+    });
+
+    // Chỉ hiển thị mặt hàng có phát sinh đơn đặt hoặc có hàng trên xe (> 0)
+    const visibleStockRows = stock.filter(s => {
+      const req = orderedByProd[s.productId] || 0;
+      return req > 0 || (s.loaded + s.restocked) > 0 || s.delivered > 0 || s.expectedOnTruck > 0;
+    });
+
     html += `
-      <div class="card p-3.5 border-blue-300 space-y-3" style="border-left: 5px solid ${active.routeColor || '#dc2626'}">
-        <div class="flex items-center justify-between gap-2">
+      <div class="card p-4 border-blue-300 space-y-3.5" style="border-left: 6px solid ${active.routeColor || '#dc2626'}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div class="flex items-center gap-1.5">
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">${active.tripCode}</span>
-              <span class="text-xs font-extrabold text-slate-900">${active.driverName} • ${active.plateNumber || ''}</span>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-blue-100 text-blue-700">${active.tripCode}</span>
+              <span class="text-base font-extrabold text-slate-900">${active.driverName} • ${active.plateNumber || ''}</span>
             </div>
-            <p class="text-[11px] text-slate-500 mt-0.5">${active.vehicleName || 'Xe giao hàng'}</p>
+            <p class="text-xs text-slate-500 mt-0.5">${active.vehicleName || 'Xe giao hàng'}</p>
           </div>
-          <div class="flex items-center gap-1.5">
-            <span class="text-[11px] font-bold ${active.status === 'loading' ? 'text-amber-700' : 'text-emerald-700'}">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg ${active.status === 'loading' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
               ${active.status === 'loading' ? '1. Chuẩn bị' : '2. Đang giao'}
             </span>
             ${isAdmin ? `
-              <button type="button" onclick="openCancelTripModal('${active.tripId}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold" title="Xóa chuyến / Xe quay đầu hoàn kho">
+              <button type="button" onclick="openCancelTripModal('${active.tripId}')" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold" title="Xóa chuyến / Xe quay đầu hoàn kho">
                 <i class="fa-solid fa-trash-can mr-1"></i>Xóa chuyến
               </button>
             ` : ''}
           </div>
         </div>
 
-        <div class="space-y-1.5">
-          ${(() => {
-            const tripPending = store.orders.filter(o => o.tripId === active.tripId && o.status === 'pending');
-            if (!tripPending.length) return '';
-            const sumMap = {};
-            tripPending.forEach(o => (o.items || []).forEach(it => {
-              const key = `${it.productNameSnapshot} (${it.unitSnapshot})`;
-              sumMap[key] = (sumMap[key] || 0) + Number(it.quantityOrdered || 0);
-            }));
-            const summaryText = Object.entries(sumMap).map(([k, v]) => `<b>${v}</b> ${k}`).join(' • ');
-            return `<div class="bg-amber-50 border border-amber-200 rounded-xl p-2 text-[11px] text-amber-950">
-              <span class="font-bold text-amber-800"><i class="fa-solid fa-clipboard-list mr-1"></i>Hàng tối thiểu theo ${tripPending.length} đơn đặt:</span> ${summaryText}
-            </div>`;
-          })()}
-          <div class="flex items-center justify-between gap-1.5">
-            <p class="text-[11px] font-bold text-slate-700">Bảng cân đối hàng hóa trên xe:</p>
-            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-[11px] font-bold text-white bg-indigo-600 px-2.5 py-1.5 rounded-lg shadow-sm"><i class="fa-solid fa-camera mr-1"></i>AI Chụp / Xuất kho</button>
+        <!-- Khối đơn đặt đã gán vào chuyến: dễ dàng Gán thêm hoặc Gỡ ra -->
+        <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-amber-950">
+              <i class="fa-solid fa-clipboard-list text-amber-700 mr-1"></i>Đơn đặt gán vào chuyến (${tripPendingOrders.length})
+            </span>
+            <button type="button" onclick="openAssignPendingToTripModal('${active.tripId}')" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i>Gán đơn chờ (${unassignedOrders.length})
+            </button>
           </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-[11px] border-collapse">
-              <thead>
-                <tr class="bg-slate-100 text-slate-600">
-                  <th class="p-1.5 text-left">Mặt hàng (ĐVT)</th>
-                  <th class="p-1.5 text-center">Xuất+BS</th>
-                  <th class="p-1.5 text-center">Đã giao</th>
-                  <th class="p-1.5 text-center font-bold text-blue-700">Còn trên xe</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${stock.map(s => `
-                  <tr class="border-t border-slate-100">
-                    <td class="p-1.5 font-medium">${s.name} <span class="text-slate-400">(${s.unit})</span></td>
-                    <td class="p-1.5 text-center">${s.loaded + s.restocked}</td>
-                    <td class="p-1.5 text-center text-emerald-700 font-semibold">${s.delivered}</td>
-                    <td class="p-1.5 text-center font-extrabold ${s.expectedOnTruck <= 0 ? 'text-rose-600' : 'text-blue-700'}">${s.expectedOnTruck} ${s.unit}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
+          ${tripPendingOrders.length ? `
+            <div class="space-y-1.5">
+              ${tripPendingOrders.map(o => {
+                const c = store.customers.find(x => x.customerId === o.customerId);
+                return `
+                  <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-amber-200 text-xs">
+                    <div class="min-w-0">
+                      <p class="font-extrabold text-slate-900 truncate">${c?.displayName || c?.name || 'Khách hàng'}</p>
+                      <p class="text-slate-600 truncate">${(o.items || []).map(i => `${i.productNameSnapshot}: <b>${i.quantityOrdered}</b>`).join(' • ')}</p>
+                    </div>
+                    <button type="button" onclick="unassignOrderFromTrip('${o.orderId}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-rose-700 font-bold text-xs shrink-0 border border-slate-200">
+                      <i class="fa-solid fa-xmark mr-1"></i>Gỡ
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : '<p class="text-xs text-amber-800/80">Chưa gán đơn đặt trước nào. Bấm <b>+ Gán đơn chờ</b> để lấy mức hàng tối thiểu.</p>'}
         </div>
 
-        <div class="bg-rose-50/60 rounded-xl p-2.5 border border-rose-200 space-y-1.5">
-          <div class="flex items-center justify-between text-[11px] font-bold">
+        <!-- Bảng cân đối hàng hóa trên xe: chỉ hiện mặt hàng có số lượng, hiển thị Thiếu (-), Đủ (0), Dư (+) -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-extrabold text-slate-800">Bảng hàng trên xe & Chênh lệch đơn:</p>
+            <button onclick="openLoadWarehouseModal('${active.tripId}')" class="text-xs font-bold text-white bg-indigo-600 px-3.5 py-2.5 rounded-xl shadow-sm">
+              <i class="fa-solid fa-boxes-packing mr-1.5"></i>Xuất kho / Sửa SL xe
+            </button>
+          </div>
+          ${visibleStockRows.length ? `
+            <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+              <table class="w-full text-xs sm:text-sm border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700">
+                    <th class="p-2.5 text-left">Mặt hàng (ĐVT)</th>
+                    <th class="p-2.5 text-center text-rose-700">Đơn đặt</th>
+                    <th class="p-2.5 text-center text-blue-700">Trên xe</th>
+                    <th class="p-2.5 text-center">Thiếu / Dư</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${visibleStockRows.map(s => {
+                    const reqQty = orderedByProd[s.productId] || 0;
+                    const diff = s.expectedOnTruck - reqQty;
+                    const diffBadge = reqQty === 0
+                      ? `<span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 font-extrabold">+${s.expectedOnTruck}</span>`
+                      : diff < 0
+                        ? `<span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 font-extrabold">${diff}</span>`
+                        : diff === 0
+                          ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-extrabold">0 (Đủ)</span>`
+                          : `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 font-extrabold">+${diff}</span>`;
+                    return `
+                      <tr class="border-t border-slate-100 ${diff < 0 ? 'bg-rose-50/50' : ''}">
+                        <td class="p-2.5 font-bold text-slate-900">${s.name} <span class="text-slate-400 font-normal text-xs">(${s.unit})</span></td>
+                        <td class="p-2.5 text-center font-bold ${reqQty > 0 ? 'text-rose-700' : 'text-slate-400'}">${reqQty > 0 ? reqQty : '-'}</td>
+                        <td class="p-2.5 text-center font-extrabold text-blue-700">${s.expectedOnTruck}</td>
+                        <td class="p-2.5 text-center">${diffBadge}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <div class="bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-4 text-center text-xs text-slate-500">
+              Xe đang trống (chưa có đơn đặt và chưa chất hàng). Hãy bấm <b>+ Gán đơn chờ</b> hoặc <b>Xuất kho / Sửa SL xe</b>.
+            </div>
+          `}
+        </div>
+
+        <div class="bg-rose-50/60 rounded-2xl p-3 border border-rose-200 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
             <span class="text-rose-700"><i class="fa-solid fa-location-dot mr-1"></i>Tuyến định giao (${pendingStops.length} điểm đỏ còn lại):</span>
             <span class="text-emerald-700">Đã giao: ${deliveredStops.length}</span>
           </div>
-          <div class="flex flex-wrap gap-1.5">
+          <div class="flex flex-wrap gap-2">
             ${pendingStops.length ? pendingStops.map(st => {
               const c = store.customers.find(x => x.customerId === st.customerId);
-              return `<button onclick="openOrderForm('${st.customerId}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white shadow-sm">#${st.seq} ${c?.displayName || c?.name || ''}</button>`;
-            }).join('') : '<span class="text-[11px] text-slate-500">Chưa tag điểm định giao nào (hoặc đã giao hết)</span>'}
+              const pendOrd = tripPendingOrders.find(o => o.customerId === st.customerId);
+              return `<button onclick="openOrderForm('${st.customerId}'${pendOrd ? `, '${pendOrd.orderId}'` : ''})" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white shadow-sm">#${st.seq} ${c?.displayName || c?.name || ''}</button>`;
+            }).join('') : '<span class="text-xs text-slate-500">Chưa có điểm định giao nào (hoặc đã giao hết)</span>'}
           </div>
           ${deliveredStops.length ? `
-            <div class="flex flex-wrap gap-1 pt-1 border-t border-rose-200/70">
+            <div class="flex flex-wrap gap-1.5 pt-1.5 border-t border-rose-200/70">
               ${deliveredStops.map(st => {
                 const c = store.customers.find(x => x.customerId === st.customerId);
-                return `<span class="px-2 py-0.5 rounded text-[10px] font-semibold ${st.isAdHoc ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800'}">${st.isAdHoc ? '★ Phát sinh: ' : '✓ #' + st.seq + ' '}${c?.displayName || c?.name || ''}</span>`;
+                return `<span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${st.isAdHoc ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800'}">${st.isAdHoc ? '★ Phát sinh: ' : '✓ #' + st.seq + ' '}${c?.displayName || c?.name || ''}</span>`;
               }).join('')}
             </div>
           ` : ''}
         </div>
 
         ${active.status === 'loading' ? `
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose py-2.5 shadow-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose shadow-sm">
               <i class="fa-solid fa-tags"></i>1. Tag khách định giao (${stops.length})
             </button>
-            <button type="button" onclick="startTrip('${active.tripId}')" class="btn btn-emerald py-2.5 shadow-sm">
+            <button type="button" onclick="startTrip('${active.tripId}')" class="btn btn-emerald shadow-sm">
               <i class="fa-solid fa-play"></i>2. Xác nhận đủ hàng & Đi giao
             </button>
           </div>
         ` : `
-          <div class="grid grid-cols-3 gap-1.5 pt-1">
-            <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose !px-2 py-2.5 text-[11px]">
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button type="button" onclick="openTagRouteStopsModal('${active.tripId}')" class="btn btn-rose !px-2 text-xs">
               <i class="fa-solid fa-tags"></i>Tag điểm giao
             </button>
-            <button type="button" onclick="switchTab('map')" class="btn btn-primary !px-2 py-2.5 text-[11px]">
+            <button type="button" onclick="switchTab('map')" class="btn btn-primary !px-2 text-xs">
               <i class="fa-solid fa-map"></i>Bản đồ tuyến
             </button>
-            <button type="button" onclick="openTripSettlementModal('${active.tripId}')" class="btn btn-amber !px-2 py-2.5 text-[11px]">
+            <button type="button" onclick="openTripSettlementModal('${active.tripId}')" class="btn btn-amber !px-2 text-xs">
               <i class="fa-solid fa-scale-balanced"></i>Đối soát & Chốt
             </button>
           </div>
@@ -1876,74 +1930,129 @@ window.runAiWarehouseLoadParser = async () => {
   }
 };
 
+window.fillWarehouseLoadFromPending = (tripId) => {
+  const tripPending = store.orders.filter(o => o.tripId === tripId && o.status === 'pending');
+  if (!tripPending.length) return alert('Chuyến này chưa gán đơn đặt trước nào!');
+  const stock = calcVehicleStock(store, tripId);
+  const stockMap = new Map(stock.map(s => [s.productId, s]));
+  const orderedByProd = {};
+  tripPending.forEach(o => (o.items || []).forEach(it => {
+    orderedByProd[it.productId] = (orderedByProd[it.productId] || 0) + Number(it.quantityOrdered || 0);
+  }));
+
+  store.products.filter(p => p.active).forEach(p => {
+    const st = stockMap.get(p.productId);
+    const delivered = st ? st.delivered : 0;
+    const req = orderedByProd[p.productId] || 0;
+    const targetTotal = Math.max(delivered, req);
+    const inp = document.getElementById('ld-' + p.productId);
+    const row = document.getElementById('ld-row-' + p.productId);
+    if (inp) {
+      inp.value = targetTotal;
+      if (row && req > 0) {
+        row.classList.remove('bg-slate-50', 'border-slate-200');
+        row.classList.add('bg-emerald-50', 'border-emerald-400');
+      }
+    }
+  });
+  showSyncToast('Đã điền đủ số lượng hàng theo các đơn đặt trước!', 'success');
+};
+
 window.openLoadWarehouseModal = (tripId) => {
   const trip = store.trips.find(t => t.tripId === tripId);
+  const stock = calcVehicleStock(store, tripId);
+  const stockMap = new Map(stock.map(s => [s.productId, s]));
+  const tripPending = store.orders.filter(o => o.tripId === tripId && o.status === 'pending');
+  const orderedByProd = {};
+  tripPending.forEach(o => (o.items || []).forEach(it => {
+    orderedByProd[it.productId] = (orderedByProd[it.productId] || 0) + Number(it.quantityOrdered || 0);
+  }));
+
   showModal(`
-    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
       <div>
-        <span class="text-[10px] font-bold text-indigo-700 uppercase">Xuất kho & Xác nhận hàng lên xe</span>
-        <h3 class="font-bold text-sm text-slate-900">${trip.driverName} (${trip.plateNumber || trip.tripCode})</h3>
+        <span class="text-xs font-bold text-indigo-700 uppercase">Xuất kho & Chỉnh số lượng hàng trên xe</span>
+        <h3 class="font-extrabold text-base text-slate-900">${trip.driverName} (${trip.plateNumber || trip.tripCode})</h3>
       </div>
-      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+      <button onclick="closeModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
     </div>
 
-    <div class="space-y-2.5 text-xs">
-      <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-2.5 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-bold text-indigo-950 text-[11px]"><i class="fa-solid fa-camera text-indigo-600 mr-1"></i>AI Chụp ảnh phiếu / Hàng lên xe:</span>
-          <div class="flex items-center gap-1.5">
-            <button type="button" id="ai-load-img-clear" onclick="clearAiLoadImage()" class="hidden px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px]">Xóa ảnh</button>
-            <label class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold cursor-pointer text-[11px] shadow-sm">
+    <div class="space-y-3 text-sm">
+      ${tripPending.length ? `
+        <button type="button" onclick="fillWarehouseLoadFromPending('${tripId}')" class="btn btn-amber w-full shadow-sm">
+          <i class="fa-solid fa-clipboard-check"></i>Điền tự động đủ số lượng theo ${tripPending.length} đơn đặt
+        </button>
+      ` : ''}
+
+      <details class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-2.5">
+        <summary class="cursor-pointer font-bold text-indigo-950 text-xs select-none">
+          <i class="fa-solid fa-camera text-indigo-600 mr-1.5"></i>AI Chụp ảnh phiếu xuất kho / Hàng lên xe
+        </summary>
+        <div class="space-y-2 pt-2.5">
+          <div class="flex items-center justify-end gap-1.5">
+            <button type="button" id="ai-load-img-clear" onclick="clearAiLoadImage()" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold text-xs">Xóa ảnh</button>
+            <label class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer text-xs shadow-sm">
               <i class="fa-solid fa-camera mr-1"></i>Chụp / Chọn ảnh
               <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(this, 'ai-load-img-prev', 'ai-load-img-data', 640, 0.65); document.getElementById('ai-load-img-clear').classList.remove('hidden');">
             </label>
           </div>
+          <img id="ai-load-img-prev" class="hidden w-full max-h-36 object-contain rounded-xl border border-indigo-200 bg-white">
+          <input type="hidden" id="ai-load-img-data" value="">
+          <input id="ai-load-note" class="inp bg-white text-sm" placeholder="Hoặc gõ nhanh: 20 bình 20L, 10 thùng suối...">
+          <button type="button" id="btn-ai-parse-load" onclick="runAiWarehouseLoadParser()" class="btn btn-primary w-full text-xs">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>AI Đọc ảnh & Tự điền số lượng
+          </button>
+          <p id="ai-load-summary" class="hidden text-xs font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-1.5 rounded-lg"></p>
         </div>
-        <img id="ai-load-img-prev" class="hidden w-full max-h-36 object-contain rounded-xl border border-indigo-200 bg-white">
-        <input type="hidden" id="ai-load-img-data" value="">
-        <input id="ai-load-note" class="inp !py-1.5 bg-white text-xs" placeholder="Hoặc gõ nhanh: 20 bình 20L, 10 thùng suối...">
-        <button type="button" id="btn-ai-parse-load" onclick="runAiWarehouseLoadParser()" class="btn btn-primary w-full !py-2 text-xs">
-          <i class="fa-solid fa-wand-magic-sparkles"></i>AI Đọc ảnh & Tự điền số lượng
-        </button>
-        <p id="ai-load-summary" class="hidden text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-1.5 rounded-lg"></p>
+      </details>
+
+      <div class="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5">
+        ${store.products.filter(p => p.active).map(p => {
+          const st = stockMap.get(p.productId);
+          const currentLoaded = st ? (st.loaded + st.restocked) : 0;
+          const minAllowed = st ? st.delivered : 0;
+          const reqQty = orderedByProd[p.productId] || 0;
+          const diff = currentLoaded - reqQty;
+          return `
+            <div id="ld-row-${p.productId}" class="flex items-center justify-between gap-2 ${reqQty > 0 && diff < 0 ? 'bg-rose-50/70 border-rose-300' : currentLoaded > 0 ? 'bg-blue-50/40 border-blue-200' : 'bg-slate-50 border-slate-200'} p-3 rounded-2xl border transition-colors">
+              <div class="min-w-0 flex-1">
+                <p class="font-extrabold text-sm text-slate-900 leading-snug">${p.name}</p>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">${p.unit}</span>
+                  ${reqQty > 0 ? `<span class="text-xs font-bold px-2 py-0.5 rounded ${diff < 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}">Đơn đặt: ${reqQty} (${diff >= 0 ? '+' + diff : diff})</span>` : ''}
+                  ${minAllowed > 0 ? `<span class="text-xs font-semibold text-slate-500">Đã giao: ${minAllowed}</span>` : ''}
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', -1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-slate-200 text-slate-800">-</button>
+                <input type="number" min="${minAllowed}" value="${currentLoaded}" id="ld-${p.productId}" class="inp !w-20 !h-12 text-center font-extrabold text-base bg-white border-blue-300">
+                <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', 1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-blue-600 text-white">+</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
 
-      <div class="space-y-1.5 max-h-[38vh] overflow-y-auto pr-0.5">
-        ${store.products.filter(p => p.active).map(p => `
-          <div id="ld-row-${p.productId}" class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200 transition-colors">
-            <div>
-              <p class="font-bold text-slate-800">${p.name}</p>
-              <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-700 mt-0.5">ĐVT: ${p.unit}</span>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', -1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-slate-200 text-slate-700">-</button>
-              <input type="number" min="0" value="0" id="ld-${p.productId}" class="inp !w-20 !h-11 text-center font-extrabold text-base bg-white">
-              <button type="button" onpointerdown="startHoldStep('ld-${p.productId}', 1)" onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()" class="step-btn bg-blue-600 text-white">+</button>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-
-      <details class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-[11px]">
-        <summary class="cursor-pointer font-semibold text-slate-500 select-none">
+      <details class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs">
+        <summary class="cursor-pointer font-semibold text-slate-600 select-none">
           <i class="fa-solid fa-warehouse mr-1"></i>Nguồn hàng: Mặc định Kho chính (Chạm nếu lấy từ kho khác)
         </summary>
         <div class="grid grid-cols-2 gap-2 pt-2">
           <div>
-            <label class="text-[10px] text-slate-500">Nơi xuất hàng</label>
-            <select id="ld-source" class="inp !py-1 bg-white">
+            <label class="text-xs text-slate-500">Nơi xuất hàng</label>
+            <select id="ld-source" class="inp !py-1.5 bg-white">
               ${store.sources.map(s => `<option value="${s.sourceId}">${s.name}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="text-[10px] text-slate-500">Đơn giá nhập chéo</label>
-            <input type="number" min="0" id="ld-source-price" placeholder="0" class="inp !py-1 bg-white">
+            <label class="text-xs text-slate-500">Đơn giá nhập chéo</label>
+            <input type="number" min="0" id="ld-source-price" placeholder="0" class="inp !py-1.5 bg-white">
           </div>
         </div>
       </details>
 
-      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-emerald w-full py-3 mt-1 shadow-md">
-        <i class="fa-solid fa-check-circle"></i>Xác nhận hàng lên xe & Ghi sổ kho
+      <button onclick="saveWarehouseLoad('${tripId}')" class="btn btn-emerald w-full shadow-md">
+        <i class="fa-solid fa-check-circle"></i>Lưu tổng số lượng hàng trên xe
       </button>
     </div>
   `);
@@ -1952,33 +2061,44 @@ window.openLoadWarehouseModal = (tripId) => {
 window.saveWarehouseLoad = async (tripId) => {
   const sourceId = document.getElementById('ld-source')?.value || 'src-main';
   const sourceUnitCost = Number(document.getElementById('ld-source-price')?.value || 0);
-  let totalLoadedItems = 0;
+  const stock = calcVehicleStock(store, tripId);
+  const stockMap = new Map(stock.map(s => [s.productId, s]));
+  let changedItems = 0;
 
   store.products.filter(p => p.active).forEach(p => {
-    const qty = Number(document.getElementById('ld-' + p.productId)?.value || 0);
-    if (qty > 0) {
-      totalLoadedItems++;
+    const st = stockMap.get(p.productId);
+    const prevTotal = st ? (st.loaded + st.restocked) : 0;
+    const minAllowed = st ? st.delivered : 0;
+    const desiredTotal = Math.max(minAllowed, Number(document.getElementById('ld-' + p.productId)?.value || 0));
+    const delta = desiredTotal - prevTotal;
+
+    if (delta !== 0) {
+      changedItems++;
       store.inventoryMovements.push({
         movementId: uid('mov'),
         tripId,
         productId: p.productId,
         type: 'load',
-        quantity: qty,
+        quantity: delta,
         sourceId,
         sourceUnitCost,
+        note: delta < 0 ? 'Điều chỉnh giảm số lượng xuất xe' : 'Xuất kho lên xe',
         createdBy: currentUser.userId,
         createdAt: new Date().toISOString()
       });
     }
   });
 
-  if (!totalLoadedItems) return alert('Vui lòng nhập hoặc dùng AI đọc số lượng ít nhất 1 mặt hàng lên xe!');
+  if (!changedItems) {
+    closeModal();
+    return;
+  }
 
-  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD', 'TRIPS', tripId, null, { sourceId, totalLoadedItems });
+  appendAudit(store, currentUser.userId, 'WAREHOUSE_LOAD_ADJUST', 'TRIPS', tripId, null, { sourceId, changedItems });
   await persistAndSync();
   closeModal();
   refreshAll();
-  showSyncToast(`Đã xác nhận ${totalLoadedItems} mặt hàng lên xe!`, 'success');
+  showSyncToast(`Đã cập nhật số lượng ${changedItems} mặt hàng trên xe!`, 'success');
 };
 
 // ==========================================
@@ -2069,47 +2189,54 @@ window.openOrderForm = (customerId, editOrderId = null) => {
       </div>
     </div>
 
-    <div class="space-y-3 text-xs">
-      <div class="space-y-2 max-h-[42vh] overflow-y-auto pr-0.5">
-        ${store.products.filter(p => p.active).map(p => {
-          const oldItem = existing?.items?.find(i => i.productId === p.productId);
-          const eff = getEffectivePrice(store, customerId, p.productId);
-          const availOnTruck = stockByProd.get(p.productId) || 0;
-          const rawQty = oldItem ? oldItem.quantityDelivered : 0;
-          const qty = Math.min(availOnTruck, rawQty);
-          const price = oldItem ? oldItem.unitPrice : eff.price;
-          const unitLabel = oldItem ? oldItem.unitSnapshot : p.unit;
-          const outOfStock = availOnTruck <= 0;
+    <div class="space-y-3.5 text-sm">
+      <div class="space-y-2.5 max-h-[45vh] overflow-y-auto pr-0.5">
+        ${(() => {
+          const availableProducts = store.products.filter(p => p.active && (stockByProd.get(p.productId) || 0) > 0);
+          if (!availableProducts.length) {
+            return `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-center text-sm font-bold text-rose-700">
+              Trên xe hiện không còn mặt hàng nào (tồn = 0). Hãy xuất thêm hàng lên xe trước khi giao!
+            </div>`;
+          }
+          return availableProducts.map(p => {
+            const oldItem = existing?.items?.find(i => i.productId === p.productId);
+            const eff = getEffectivePrice(store, customerId, p.productId);
+            const availOnTruck = stockByProd.get(p.productId) || 0;
+            const rawQty = oldItem ? oldItem.quantityDelivered : 0;
+            const qty = Math.min(availOnTruck, rawQty);
+            const price = oldItem ? oldItem.unitPrice : eff.price;
+            const unitLabel = oldItem ? oldItem.unitSnapshot : p.unit;
 
-          return `
-            <div class="card p-2.5 flex items-center justify-between gap-2 ${outOfStock ? 'bg-slate-100 opacity-60 border-slate-200' : 'border-slate-200'}">
-              <div class="min-w-0 flex-1">
-                <p class="font-bold text-sm text-slate-900 leading-snug">${p.name}</p>
-                <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${outOfStock ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}">
-                    Còn trên xe: ${availOnTruck} ${unitLabel}
-                  </span>
-                  <span class="text-blue-700 font-bold text-xs">${fmtVND(price)}/${unitLabel}</span>
+            return `
+              <div class="card p-3 flex items-center justify-between gap-2 border-slate-200">
+                <div class="min-w-0 flex-1">
+                  <p class="font-extrabold text-base text-slate-900 leading-snug">${p.name}</p>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800">
+                      Còn xe: ${availOnTruck} ${unitLabel}
+                    </span>
+                    <span class="text-blue-700 font-extrabold text-xs">${fmtVND(price)}/${unitLabel}</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button"
+                    onpointerdown="startHoldStep('qty-${p.productId}', -1)"
+                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                    class="step-btn bg-slate-200 text-slate-800">-</button>
+                  <input type="number" min="0" max="${availOnTruck}" data-max="${availOnTruck}" value="${qty}"
+                    oninput="clampOrderInput(this); recalcOrderModal(true)"
+                    id="qty-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${unitLabel}"
+                    class="inp !w-16 !h-12 text-center font-extrabold text-base bg-white border-blue-300">
+                  <button type="button"
+                    onpointerdown="startHoldStep('qty-${p.productId}', 1)"
+                    onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
+                    class="step-btn bg-blue-600 text-white">+</button>
                 </div>
               </div>
-
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" ${outOfStock ? 'disabled' : ''}
-                  onpointerdown="startHoldStep('qty-${p.productId}', -1)"
-                  onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
-                  class="step-btn bg-slate-200 text-slate-800">-</button>
-                <input type="number" min="0" max="${availOnTruck}" data-max="${availOnTruck}" value="${qty}" ${outOfStock ? 'readonly' : ''}
-                  oninput="clampOrderInput(this); recalcOrderModal(true)"
-                  id="qty-${p.productId}" data-price="${price}" data-name="${p.name}" data-unit="${unitLabel}"
-                  class="inp !w-16 !h-11 text-center font-extrabold text-base bg-white border-blue-300">
-                <button type="button" ${outOfStock ? 'disabled' : ''}
-                  onpointerdown="startHoldStep('qty-${p.productId}', 1)"
-                  onpointerup="stopHoldStep()" onpointerleave="stopHoldStep()"
-                  class="step-btn bg-blue-600 text-white">+</button>
-              </div>
-            </div>
-          `;
-        }).join('')}
+            `;
+          }).join('');
+        })()}
       </div>
 
       <div class="bg-slate-100 rounded-2xl p-3 space-y-2.5">
@@ -3681,6 +3808,102 @@ window.confirmQuickAssignOrder = async (orderId) => {
   closeModal();
   refreshAll();
   showSyncToast(`Đã gán đơn của khách vào chuyến ${trip.driverName}!`, 'success');
+};
+
+// Gán nhiều đơn đặt trước trực tiếp trong giao diện Chuyến
+window.openAssignPendingToTripModal = (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  if (!trip) return;
+  const unassigned = store.orders.filter(o => o.status === 'pending' && !o.tripId);
+
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+      <div>
+        <span class="text-xs font-bold text-rose-600 uppercase">Gán đơn đặt trước vào chuyến</span>
+        <h3 class="font-extrabold text-base text-slate-900">${trip.driverName} (${trip.plateNumber || trip.tripCode})</h3>
+      </div>
+      <button onclick="closeModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="space-y-3 text-sm">
+      ${unassigned.length ? `
+        <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+          ${unassigned.map(o => {
+            const cust = store.customers.find(c => c.customerId === o.customerId);
+            return `
+              <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-50/70 border border-rose-200 cursor-pointer">
+                <input type="checkbox" class="trip-pick-pending-chk mt-1 w-5 h-5 accent-rose-600" value="${o.orderId}" checked>
+                <div class="flex-1 min-w-0">
+                  <p class="font-extrabold text-slate-900">${cust?.displayName || cust?.name || 'Khách hàng'}</p>
+                  <p class="text-xs text-slate-700 mt-0.5">${(o.items || []).map(i => `${i.productNameSnapshot}: <b>${i.quantityOrdered}</b> ${i.unitSnapshot}`).join(' • ')}</p>
+                </div>
+              </label>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" onclick="confirmPickPendingIntoTrip('${tripId}')" class="btn btn-rose w-full shadow-md">
+          <i class="fa-solid fa-check"></i>Xác nhận gán các đơn đã chọn
+        </button>
+      ` : '<p class="text-center text-slate-400 py-6 text-sm">Không còn đơn đặt trước nào chưa gán chuyến.</p>'}
+    </div>
+  `);
+};
+
+window.confirmPickPendingIntoTrip = async (tripId) => {
+  const trip = store.trips.find(t => t.tripId === tripId);
+  if (!trip) return;
+  const ids = [...document.querySelectorAll('.trip-pick-pending-chk:checked')].map(el => el.value);
+  if (!ids.length) return alert('Hãy tích chọn ít nhất 1 đơn hàng!');
+
+  trip.plannedStops = trip.plannedStops || [];
+  for (const oid of ids) {
+    const ord = store.orders.find(o => o.orderId === oid);
+    if (ord) {
+      ord.tripId = tripId;
+      ord.driverId = trip.driverId;
+      ord.updatedAt = new Date().toISOString();
+      await syncSingleOrderToCloud(store, ord);
+      if (!trip.plannedStops.some(s => s.customerId === ord.customerId)) {
+        trip.plannedStops.push({
+          customerId: ord.customerId,
+          seq: trip.plannedStops.length + 1,
+          status: 'pending',
+          isAdHoc: false
+        });
+      }
+    }
+  }
+  trip.updatedAt = new Date().toISOString();
+  await persistAndSync();
+  closeModal();
+  refreshAll();
+  showSyncToast(`Đã gán ${ids.length} đơn vào chuyến ${trip.driverName}!`, 'success');
+};
+
+// Gỡ 1 đơn đặt trước ra khỏi chuyến (trả về giỏ CHỜ GIAO)
+window.unassignOrderFromTrip = async (orderId) => {
+  const ord = store.orders.find(o => o.orderId === orderId);
+  if (!ord || !ord.tripId) return;
+  const trip = store.trips.find(t => t.tripId === ord.tripId);
+
+  const oldTripId = ord.tripId;
+  ord.tripId = null;
+  ord.driverId = null;
+  ord.updatedAt = new Date().toISOString();
+
+  if (trip && Array.isArray(trip.plannedStops)) {
+    const hasOtherPendingOrDelivered = store.orders.some(o => o.tripId === oldTripId && o.customerId === ord.customerId && o.orderId !== orderId);
+    if (!hasOtherPendingOrDelivered) {
+      trip.plannedStops = trip.plannedStops.filter(s => s.customerId !== ord.customerId || s.status === 'delivered');
+      trip.plannedStops.forEach((s, idx) => { s.seq = idx + 1; });
+    }
+    trip.updatedAt = new Date().toISOString();
+  }
+
+  saveStore(store);
+  await syncSingleOrderToCloud(store, ord);
+  await persistAndSync();
+  refreshAll();
+  showSyncToast('Đã gỡ đơn khỏi chuyến và trả về danh sách Đơn chờ!', 'success');
 };
 </script>
 </body>
