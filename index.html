@@ -2379,15 +2379,6 @@ window.openOrderForm = (customerId, editOrderId = null) => {
           <span class="text-slate-600">Còn nợ lại trên đơn này:</span>
           <span id="ord-debt-display" class="font-bold text-rose-600 text-sm">0 đ</span>
         </div>
-
-        <!-- Khung hiển thị mã QR chuyển khoản VietQR tự động -->
-        <div id="vietqr-box" data-custname="${(cust.displayName || cust.name || 'Khach hang').replace(/"/g, '')}" class="hidden bg-white border-2 border-indigo-300 rounded-2xl p-3 text-center space-y-2 shadow-sm">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-extrabold text-indigo-800"><i class="fa-solid fa-qrcode mr-1"></i>Khách quét mã thanh toán</span>
-            <span id="vietqr-amount-badge" class="font-extrabold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-lg">0 đ</span>
-          </div>
-          <div id="vietqr-content-wrap" class="flex flex-col items-center justify-center"></div>
-        </div>
       </div>
 
       <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
@@ -2399,7 +2390,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
           </div>
           <div>
             <label class="text-[10px] text-emerald-800">Thu nợ cũ (Chuyển khoản)</label>
-            <input type="number" min="0" value="${existing ? (existing.oldDebtBank || 0) : 0}" oninput="updateOrderVietQR()" id="old-debt-bank" class="inp !py-1 font-bold bg-white">
+            <input type="number" min="0" value="${existing ? (existing.oldDebtBank || 0) : 0}" id="old-debt-bank" class="inp !py-1 font-bold bg-white">
           </div>
         </div>
       </div>
@@ -2514,60 +2505,6 @@ window.recalcOrderModal = (autoFillByMode = true) => {
       saveBtn.innerHTML = `<i class="fa-solid fa-check-circle"></i>Lưu đơn (${fmtVND(cash + bank)})`;
     }
   }
-  if (typeof window.updateOrderVietQR === 'function') {
-    window.updateOrderVietQR();
-  }
-};
-
-function removeVietnameseTones(str) {
-  return (str || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
-    .replace(/[^a-zA-Z0-9 ]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-window.updateOrderVietQR = () => {
-  const box = document.getElementById('vietqr-box');
-  const wrap = document.getElementById('vietqr-content-wrap');
-  const badge = document.getElementById('vietqr-amount-badge');
-  if (!box || !wrap || !badge) return;
-
-  const bankPay = Math.max(0, Number(document.getElementById('pay-bank')?.value || 0));
-  const oldDebtBank = Math.max(0, Number(document.getElementById('old-debt-bank')?.value || 0));
-  const totalTransfer = bankPay + oldDebtBank;
-
-  if (currentPayMode !== 'bank' && totalTransfer <= 0) {
-    box.classList.add('hidden');
-    return;
-  }
-
-  box.classList.remove('hidden');
-  badge.textContent = fmtVND(totalTransfer);
-
-  const bk = store.bankAccount || store.settings?.bankAccount || {};
-  if (!bk.bankCode || !bk.accountNo) {
-    wrap.innerHTML = `
-      <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-xs text-amber-900 w-full">
-        <p class="font-bold">Chưa cài đặt số tài khoản nhận tiền!</p>
-        <p class="mt-0.5">Chủ kho vào tab <b>Danh mục & ĐS → Cài đặt</b> để nhập Ngân hàng & Số tài khoản 1 lần duy nhất.</p>
-      </div>
-    `;
-    return;
-  }
-
-  const custRaw = box.dataset.custname || 'Khach hang';
-  const addInfo = removeVietnameseTones(`TT ${custRaw}`).slice(0, 45);
-  const qrUrl = `https://img.vietqr.io/image/${encodeURIComponent(bk.bankCode)}-${encodeURIComponent(bk.accountNo)}-compact2.png?amount=${totalTransfer}&addInfo=${encodeURIComponent(addInfo)}${bk.accountName ? `&accountName=${encodeURIComponent(bk.accountName)}` : ''}`;
-
-  wrap.innerHTML = `
-    <img src="${qrUrl}" alt="Mã QR chuyển khoản" class="w-56 h-56 object-contain rounded-xl border border-slate-200 bg-white mx-auto">
-    <p class="text-xs font-extrabold text-slate-900 mt-1.5">${bk.bankCode} • ${bk.accountNo}</p>
-    ${bk.accountName ? `<p class="text-[11px] font-bold text-slate-600">${bk.accountName}</p>` : ''}
-    <p class="text-[11px] text-indigo-700 font-semibold mt-0.5">Nội dung: <b>${addInfo}</b></p>
-  `;
 };
 
 window.saveOrder = async (customerId, editOrderId) => {
@@ -3184,35 +3121,20 @@ window.filterDebtCustomerTable = () => {
 // ==========================================
 // 7. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN
 // ==========================================
-const VIETQR_BANKS = [
-  { code: 'VCB', name: 'Vietcombank' },
-  { code: 'BIDV', name: 'BIDV' },
-  { code: 'VBA', name: 'Agribank' },
-  { code: 'ICB', name: 'VietinBank' },
-  { code: 'MB', name: 'MB Bank' },
-  { code: 'TCB', name: 'Techcombank' },
-  { code: 'ACB', name: 'ACB' },
-  { code: 'VPB', name: 'VPBank' },
-  { code: 'TPB', name: 'TPBank' },
-  { code: 'STB', name: 'Sacombank' },
-  { code: 'SHB', name: 'SHB' },
-  { code: 'VIB', name: 'VIB' },
-  { code: 'HDB', name: 'HDBank' },
-  { code: 'LPB', name: 'LPBank' },
-  { code: 'MSB', name: 'MSB' },
-  { code: 'OCB', name: 'OCB' }
-];
-
 window.openCloudAiSettingsModal = () => {
+<<<<<<< HEAD
   const bk = store.bankAccount || store.settings?.bankAccount || {};
   const { enabled: alertEnabled, minShowDays, alertDaysX } = getInactiveConfig();
 
+=======
+>>>>>>> parent of fa305c6 (v3.5)
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-      <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-gear text-blue-600 mr-1.5"></i>Cài đặt AI, Cloud & Tài khoản VietQR</h3>
+      <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-cloud text-blue-600 mr-1.5"></i>Cài đặt AI & Đồng bộ Online Free</h3>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-3 text-xs">
+<<<<<<< HEAD
       <div class="bg-blue-50/80 border border-blue-200 rounded-2xl p-3 space-y-2">
         <p class="font-extrabold text-blue-900 text-xs"><i class="fa-solid fa-qrcode mr-1.5"></i>Tài khoản nhận chuyển khoản (Tự tạo mã VietQR)</p>
         <div>
@@ -3255,20 +3177,23 @@ window.openCloudAiSettingsModal = () => {
         <p class="text-[10px] text-indigo-800">Mặc định: <b>&gt; 3 ngày</b> hiện số ngày; <b>từ x ngày</b> hiện hiệu ứng nổi bật & nút gọi khi chạm điểm (tự reset khi có đơn; vào tuyến sẽ xóa lịch sử nhắc).</p>
       </div>
 
+=======
+>>>>>>> parent of fa305c6 (v3.5)
       <div>
-        <label class="block text-[11px] font-bold text-indigo-800 mb-1">Google Gemini API Key</label>
+        <label class="block text-[11px] font-bold text-indigo-800 mb-1">1. Google Gemini API Key</label>
         <input type="password" id="set-gemini-key" class="inp font-mono" value="${store.settings.geminiApiKey || ''}" placeholder="AIzaSy...">
       </div>
       <div>
-        <label class="block text-[11px] font-bold text-emerald-800 mb-1">Firebase Realtime Database URL</label>
+        <label class="block text-[11px] font-bold text-emerald-800 mb-1">2. Firebase Realtime Database URL</label>
         <input id="set-firebase-url" class="inp font-mono" value="${store.settings.firebaseDbUrl || ''}" placeholder="https://giaohang-1fe6a-default-rtdb.asia-southeast1.firebasedatabase.app">
       </div>
-      <button type="button" onclick="saveCloudAiSettings()" class="btn btn-primary w-full py-3">Lưu cấu hình & Đồng bộ máy lái xe</button>
+      <button type="button" onclick="saveCloudAiSettings()" class="btn btn-primary w-full py-3">Lưu cấu hình</button>
     </div>
   `);
 };
 
 window.saveCloudAiSettings = async () => {
+<<<<<<< HEAD
   const bankCode = document.getElementById('set-bank-code')?.value.trim() || '';
   const accountNo = document.getElementById('set-bank-acc')?.value.trim() || '';
   const accountName = document.getElementById('set-bank-name')?.value.trim().toUpperCase() || '';
@@ -3280,6 +3205,8 @@ window.saveCloudAiSettings = async () => {
   store.inactiveAlert = { enabled: alertEnabled, minShowDays, alertDaysX, badgeAlertDays: alertDaysX, updatedAt: new Date().toISOString() };
   store.settings.bankAccount = store.bankAccount;
   store.settings.inactiveAlert = store.inactiveAlert;
+=======
+>>>>>>> parent of fa305c6 (v3.5)
   store.settings.geminiApiKey = document.getElementById('set-gemini-key').value.trim();
   store.settings.firebaseDbUrl = document.getElementById('set-firebase-url').value.trim();
   saveStore(store);
@@ -3287,15 +3214,23 @@ window.saveCloudAiSettings = async () => {
   if (isCloudSyncEnabled(store)) {
     const remote = await pullStateFromCloud(store);
     if (remote && Array.isArray(remote.customers) && remote.customers.length > 0) {
+<<<<<<< HEAD
       store = { ...store, ...remote, bankAccount: store.bankAccount, inactiveAlert: store.inactiveAlert, inactiveResetMap: store.inactiveResetMap, settings: store.settings };
+=======
+      store = { ...store, ...remote, settings: store.settings };
+>>>>>>> parent of fa305c6 (v3.5)
       saveStore(store);
+    } else {
+      await pushStateToCloud(store);
     }
-    await pushStateToCloud(store);
   }
   closeModal();
   refreshAll();
   startAutoCloudSync();
+<<<<<<< HEAD
   showSyncToast('Đã lưu cấu hình & cài đặt nâng cao!', 'success');
+=======
+>>>>>>> parent of fa305c6 (v3.5)
 };
 
 window.openDriverModal = (userId = null) => {
