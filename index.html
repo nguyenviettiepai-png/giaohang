@@ -3366,6 +3366,43 @@ window.filterAdminCustomers = () => {
   });
 };
 
+
+window.moveProductOrder = async (productId, direction) => {
+  const idx = store.products.findIndex(p => p.productId === productId);
+  if (idx === -1) return;
+  if (direction === 'top') {
+    if (idx === 0) return;
+    const [item] = store.products.splice(idx, 1);
+    store.products.unshift(item);
+  } else if (direction === 'up') {
+    if (idx === 0) return;
+    [store.products[idx - 1], store.products[idx]] = [store.products[idx], store.products[idx - 1]];
+  } else if (direction === 'down') {
+    if (idx >= store.products.length - 1) return;
+    [store.products[idx], store.products[idx + 1]] = [store.products[idx + 1], store.products[idx]];
+  }
+  store.products.forEach((p, i) => { p.sortOrder = i + 1; });
+  await persistAndSync();
+  renderAdminTab();
+};
+
+window.sortProductsQuickly = async (mode = 'name_asc') => {
+  if (!Array.isArray(store.products) || store.products.length < 2) return;
+  if (mode === 'name_asc') {
+    store.products.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'vi', { sensitivity: 'base' }));
+  } else if (mode === 'price_desc') {
+    store.products.sort((a, b) => Number(b.basePrice || 0) - Number(a.basePrice || 0));
+  } else if (mode === 'price_asc') {
+    store.products.sort((a, b) => Number(a.basePrice || 0) - Number(b.basePrice || 0));
+  } else if (mode === 'active_first') {
+    store.products.sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)));
+  }
+  store.products.forEach((p, i) => { p.sortOrder = i + 1; });
+  await persistAndSync();
+  renderAdminTab();
+  showSyncToast('Đã sắp xếp danh sách mặt hàng để lên đơn nhanh hơn!', 'success');
+};
+
 function renderAdminTab() {
   const el = document.getElementById('tab-admin');
   const isAdmin = currentUser?.role === 'admin';
@@ -3579,28 +3616,41 @@ function renderAdminTab() {
 
   let productCatalogHtml = `
     <div class="card p-3.5 space-y-3 border-blue-200">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 class="text-xs font-bold uppercase text-blue-800"><i class="fa-solid fa-boxes-stacked mr-1.5"></i>Danh mục Mặt hàng & Đơn vị tính</h3>
-          <p class="text-[11px] text-slate-500">Khai báo hàng hóa, ĐVT, trạng thái kinh doanh & giá riêng</p>
+          <h3 class="text-xs font-bold uppercase text-blue-800"><i class="fa-solid fa-boxes-stacked mr-1.5"></i>Danh mục Mặt hàng & Đơn vị tính (${store.products.length})</h3>
+          <p class="text-[11px] text-slate-500">Thứ tự tại đây sẽ áp dụng trực tiếp khi lên đơn & xuất kho</p>
         </div>
         ${isAdmin ? `
-          <div class="flex gap-1.5">
+          <div class="flex flex-wrap gap-1.5">
             <button onclick="openUnitManagerModal()" class="btn btn-soft !py-1.5 !px-2.5 !text-[11px]">+ ĐVT</button>
             <button onclick="openProductModal()" class="btn btn-primary !py-1.5 !px-2.5 !text-[11px]">+ Mặt hàng</button>
           </div>
         ` : '<span class="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-1 rounded">Chỉ Admin sửa</span>'}
       </div>
 
+      ${isAdmin ? `
+        <div class="flex flex-wrap items-center gap-1.5 bg-blue-50/70 border border-blue-200/80 p-2 rounded-xl text-[11px]">
+          <span class="font-bold text-blue-900 mr-1"><i class="fa-solid fa-arrow-down-short-wide mr-1"></i>Sắp xếp nhanh:</span>
+          <button type="button" onclick="sortProductsQuickly('active_first')" class="px-2 py-1 rounded-lg bg-white border border-blue-200 text-blue-800 font-bold">Đang bán lên đầu</button>
+          <button type="button" onclick="sortProductsQuickly('name_asc')" class="px-2 py-1 rounded-lg bg-white border border-blue-200 text-blue-800 font-bold">Tên A → Z</button>
+          <button type="button" onclick="sortProductsQuickly('price_desc')" class="px-2 py-1 rounded-lg bg-white border border-blue-200 text-blue-800 font-bold">Giá cao → thấp</button>
+          <button type="button" onclick="sortProductsQuickly('price_asc')" class="px-2 py-1 rounded-lg bg-white border border-blue-200 text-blue-800 font-bold">Giá thấp → cao</button>
+        </div>
+      ` : ''}
+
       <div class="divide-y divide-slate-100">
-        ${store.products.map(p => `
+        ${store.products.map((p, pIdx) => `
           <div class="py-2 flex items-center justify-between gap-2 text-xs ${p.active ? '' : 'opacity-50'}">
-            <div>
-              <p class="font-bold text-slate-800">${p.name} <span class="text-[10px] font-normal text-slate-400">[${p.sku || p.productId}]</span></p>
+            <div class="min-w-0">
+              <p class="font-bold text-slate-800 truncate"><span class="text-blue-600 mr-1">#${pIdx + 1}</span>${p.name} <span class="text-[10px] font-normal text-slate-400">[${p.sku || p.productId}]</span></p>
               <p class="text-[11px] text-slate-500">ĐVT: <b class="text-slate-700">${p.unit}</b> • Giá: <b class="text-blue-700">${fmtVND(p.basePrice)}</b> • ${p.active ? '🟢 Đang bán' : '⏸ Ngừng bán'}</p>
             </div>
             ${isAdmin ? `
               <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="moveProductOrder('${p.productId}', 'top')" title="Đưa lên đầu danh sách lên đơn" class="px-1.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-extrabold">Đầu</button>
+                <button type="button" onclick="moveProductOrder('${p.productId}', 'up')" title="Chuyển lên" class="px-1.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold"><i class="fa-solid fa-chevron-up"></i></button>
+                <button type="button" onclick="moveProductOrder('${p.productId}', 'down')" title="Chuyển xuống" class="px-1.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold"><i class="fa-solid fa-chevron-down"></i></button>
                 <button onclick="openCustomPriceModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Giá riêng</button>
                 <button onclick="openProductModal('${p.productId}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">Sửa</button>
                 <button onclick="deleteProduct('${p.productId}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold"><i class="fa-solid fa-trash-can"></i></button>
