@@ -757,6 +757,51 @@ window.loadCustomerPhotoOnDemand = async (customerId, imgElId, title) => {
   }
 };
 
+let onlyInactiveAlertFilter = false;
+
+window.toggleInactiveFilter = () => {
+  onlyInactiveAlertFilter = !onlyInactiveAlertFilter;
+  const btn = document.getElementById('btn-filter-inactive');
+  if (btn) {
+    btn.className = onlyInactiveAlertFilter
+      ? 'absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-[11px] font-bold shadow-xs'
+      : 'absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center text-[11px] font-bold';
+  }
+  showSyncToast(onlyInactiveAlertFilter ? 'Đang lọc điểm lâu chưa có đơn' : 'Đã tắt lọc điểm lâu chưa có đơn', 'success');
+  renderMapMarkers();
+};
+
+function getInactiveConfig() {
+  const ia = store.inactiveAlert || store.settings?.inactiveAlert || {};
+  const enabled = ia.enabled !== false;
+  const minShowDays = Math.max(0, Number(ia.minShowDays ?? 3));
+  const alertDaysX = Math.max(1, Number(ia.alertDaysX ?? ia.badgeAlertDays ?? 5));
+  return { enabled, minShowDays, alertDaysX };
+}
+
+function clearCustomerInactiveHistory(customerId) {
+  if (!customerId) return;
+  store.inactiveResetMap = store.inactiveResetMap || {};
+  store.inactiveResetMap[customerId] = new Date().toISOString();
+}
+
+function getDaysWithoutOrder(customer) {
+  if (!customer) return null;
+  const resetAt = store.inactiveResetMap?.[customer.customerId];
+  const resetMs = resetAt ? Date.parse(resetAt) : 0;
+  const custDelivered = (store.orders || []).filter(
+    o => o && o.customerId === customer.customerId && o.status === 'delivered' && o.createdAt
+  );
+  let latestMs = 0;
+  custDelivered.forEach(o => {
+    const t = Date.parse(o.createdAt);
+    if (!Number.isNaN(t) && t > latestMs) latestMs = t;
+  });
+  const anchorMs = Math.max(latestMs, resetMs || 0);
+  if (!anchorMs) return null;
+  return Math.max(0, Math.floor((Date.now() - anchorMs) / 86400000));
+}
+
 window.renderMapMarkers = async (skipIfPopupOpen = false) => {
   if (!markersLayer || !routesLayer) return;
   if (draggingCustomerId) return;
@@ -848,50 +893,7 @@ window.renderMapMarkers = async (skipIfPopupOpen = false) => {
     }
   }
 
-let onlyInactiveAlertFilter = false;
 
-window.toggleInactiveFilter = () => {
-  onlyInactiveAlertFilter = !onlyInactiveAlertFilter;
-  const btn = document.getElementById('btn-filter-inactive');
-  if (btn) {
-    btn.className = onlyInactiveAlertFilter
-      ? 'absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-[11px] font-bold shadow-xs'
-      : 'absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center text-[11px] font-bold';
-  }
-  showSyncToast(onlyInactiveAlertFilter ? 'Đang lọc điểm lâu chưa có đơn' : 'Đã tắt lọc điểm lâu chưa có đơn', 'success');
-  renderMapMarkers();
-};
-
-function getInactiveConfig() {
-  const ia = store.inactiveAlert || store.settings?.inactiveAlert || {};
-  const enabled = ia.enabled !== false;
-  const minShowDays = Math.max(0, Number(ia.minShowDays ?? 3));
-  const alertDaysX = Math.max(1, Number(ia.alertDaysX ?? ia.badgeAlertDays ?? 5));
-  return { enabled, minShowDays, alertDaysX };
-}
-
-function clearCustomerInactiveHistory(customerId) {
-  if (!customerId) return;
-  store.inactiveResetMap = store.inactiveResetMap || {};
-  store.inactiveResetMap[customerId] = new Date().toISOString();
-}
-
-function getDaysWithoutOrder(customer) {
-  if (!customer) return null;
-  const resetAt = store.inactiveResetMap?.[customer.customerId];
-  const resetMs = resetAt ? Date.parse(resetAt) : 0;
-  const custDelivered = (store.orders || []).filter(
-    o => o && o.customerId === customer.customerId && o.status === 'delivered' && o.createdAt
-  );
-  let latestMs = 0;
-  custDelivered.forEach(o => {
-    const t = Date.parse(o.createdAt);
-    if (!Number.isNaN(t) && t > latestMs) latestMs = t;
-  });
-  const anchorMs = Math.max(latestMs, resetMs || 0);
-  if (!anchorMs) return null;
-  return Math.max(0, Math.floor((Date.now() - anchorMs) / 86400000));
-}
 
   const { enabled: inactiveEnabled, minShowDays, alertDaysX } = getInactiveConfig();
   const kw = (document.getElementById('map-search')?.value || '').toLowerCase().trim();
