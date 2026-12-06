@@ -128,7 +128,7 @@
   </div>
 </div>
 <!-- ỨNG DỤNG CHÍNH -->
-<div id="main-app" class="hidden min-h-screen max-w-4xl mx-auto bg-slate-50 flex flex-col relative shadow-xl">
+<div id="main-app" class="hidden min-h-screen w-full md:max-w-none bg-slate-50 flex flex-col relative shadow-xl">
   <!-- HEADER -->
   <header class="bg-white border-b border-slate-200 px-3.5 py-2.5 sticky top-0 z-30 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2 min-w-0">
@@ -202,7 +202,7 @@
   </main>
 
   <!-- THANH ĐIỀU HƯỚNG DƯỚI -->
-  <nav class="fixed bottom-[56px] md:bottom-0 inset-x-0 max-w-4xl mx-auto bg-white border-t border-b md:border-b-0 border-slate-200 rounded-t-2xl md:rounded-none shadow-[0_-4px_12px_rgba(0,0,0,0.06)] grid grid-cols-4 z-30">
+  <nav class="fixed bottom-[56px] md:bottom-0 inset-x-0 w-full md:max-w-none bg-white border-t border-b md:border-b-0 border-slate-200 rounded-t-2xl md:rounded-none shadow-[0_-4px_12px_rgba(0,0,0,0.06)] grid grid-cols-4 z-30">
     <button type="button" onclick="switchTab('map')" id="nav-map" class="py-3 flex flex-col items-center gap-1 text-xs font-bold text-blue-600"><i class="fa-solid fa-map-location-dot text-lg"></i>Bản đồ</button>
     <button type="button" onclick="switchTab('trips')" id="nav-trips" class="py-3 flex flex-col items-center gap-1 text-xs font-semibold text-slate-500"><i class="fa-solid fa-route text-lg"></i>Chuyến & Xe</button>
     <button type="button" onclick="switchTab('orders')" id="nav-orders" class="py-3 flex flex-col items-center gap-1 text-xs font-semibold text-slate-500"><i class="fa-solid fa-receipt text-lg"></i>Đơn hàng</button>
