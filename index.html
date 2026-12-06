@@ -3121,20 +3121,35 @@ window.filterDebtCustomerTable = () => {
 // ==========================================
 // 7. QUẢN TRỊ DANH MỤC & ĐỐI SOÁT CHUYẾN
 // ==========================================
+const VIETQR_BANKS = [
+  { code: 'VCB', name: 'Vietcombank' },
+  { code: 'BIDV', name: 'BIDV' },
+  { code: 'VBA', name: 'Agribank' },
+  { code: 'ICB', name: 'VietinBank' },
+  { code: 'MB', name: 'MB Bank' },
+  { code: 'TCB', name: 'Techcombank' },
+  { code: 'ACB', name: 'ACB' },
+  { code: 'VPB', name: 'VPBank' },
+  { code: 'TPB', name: 'TPBank' },
+  { code: 'STB', name: 'Sacombank' },
+  { code: 'SHB', name: 'SHB' },
+  { code: 'VIB', name: 'VIB' },
+  { code: 'HDB', name: 'HDBank' },
+  { code: 'LPB', name: 'LPBank' },
+  { code: 'MSB', name: 'MSB' },
+  { code: 'OCB', name: 'OCB' }
+];
+
 window.openCloudAiSettingsModal = () => {
-<<<<<<< HEAD
   const bk = store.bankAccount || store.settings?.bankAccount || {};
   const { enabled: alertEnabled, minShowDays, alertDaysX } = getInactiveConfig();
 
-=======
->>>>>>> parent of fa305c6 (v3.5)
   showModal(`
     <div class="flex items-center justify-between border-b border-slate-100 pb-2">
       <h3 class="font-bold text-sm text-slate-900"><i class="fa-solid fa-cloud text-blue-600 mr-1.5"></i>Cài đặt AI & Đồng bộ Online Free</h3>
       <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="space-y-3 text-xs">
-<<<<<<< HEAD
       <div class="bg-blue-50/80 border border-blue-200 rounded-2xl p-3 space-y-2">
         <p class="font-extrabold text-blue-900 text-xs"><i class="fa-solid fa-qrcode mr-1.5"></i>Tài khoản nhận chuyển khoản (Tự tạo mã VietQR)</p>
         <div>
@@ -3177,8 +3192,6 @@ window.openCloudAiSettingsModal = () => {
         <p class="text-[10px] text-indigo-800">Mặc định: <b>&gt; 3 ngày</b> hiện số ngày; <b>từ x ngày</b> hiện hiệu ứng nổi bật & nút gọi khi chạm điểm (tự reset khi có đơn; vào tuyến sẽ xóa lịch sử nhắc).</p>
       </div>
 
-=======
->>>>>>> parent of fa305c6 (v3.5)
       <div>
         <label class="block text-[11px] font-bold text-indigo-800 mb-1">1. Google Gemini API Key</label>
         <input type="password" id="set-gemini-key" class="inp font-mono" value="${store.settings.geminiApiKey || ''}" placeholder="AIzaSy...">
@@ -3193,7 +3206,6 @@ window.openCloudAiSettingsModal = () => {
 };
 
 window.saveCloudAiSettings = async () => {
-<<<<<<< HEAD
   const bankCode = document.getElementById('set-bank-code')?.value.trim() || '';
   const accountNo = document.getElementById('set-bank-acc')?.value.trim() || '';
   const accountName = document.getElementById('set-bank-name')?.value.trim().toUpperCase() || '';
@@ -3205,8 +3217,6 @@ window.saveCloudAiSettings = async () => {
   store.inactiveAlert = { enabled: alertEnabled, minShowDays, alertDaysX, badgeAlertDays: alertDaysX, updatedAt: new Date().toISOString() };
   store.settings.bankAccount = store.bankAccount;
   store.settings.inactiveAlert = store.inactiveAlert;
-=======
->>>>>>> parent of fa305c6 (v3.5)
   store.settings.geminiApiKey = document.getElementById('set-gemini-key').value.trim();
   store.settings.firebaseDbUrl = document.getElementById('set-firebase-url').value.trim();
   saveStore(store);
@@ -3214,11 +3224,7 @@ window.saveCloudAiSettings = async () => {
   if (isCloudSyncEnabled(store)) {
     const remote = await pullStateFromCloud(store);
     if (remote && Array.isArray(remote.customers) && remote.customers.length > 0) {
-<<<<<<< HEAD
       store = { ...store, ...remote, bankAccount: store.bankAccount, inactiveAlert: store.inactiveAlert, inactiveResetMap: store.inactiveResetMap, settings: store.settings };
-=======
-      store = { ...store, ...remote, settings: store.settings };
->>>>>>> parent of fa305c6 (v3.5)
       saveStore(store);
     } else {
       await pushStateToCloud(store);
@@ -3227,10 +3233,7 @@ window.saveCloudAiSettings = async () => {
   closeModal();
   refreshAll();
   startAutoCloudSync();
-<<<<<<< HEAD
   showSyncToast('Đã lưu cấu hình & cài đặt nâng cao!', 'success');
-=======
->>>>>>> parent of fa305c6 (v3.5)
 };
 
 window.openDriverModal = (userId = null) => {

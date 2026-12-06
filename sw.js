@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sgddt-cache-v3.4';
+const CACHE_NAME = 'sgddt-cache-v3.5';
 const MAP_TILE_CACHE = 'sgddt-map-tiles-v1';
 
 const APP_ASSETS = [
@@ -6,17 +6,13 @@ const APP_ASSETS = [
   './index.html',
   './manifest.json',
   './services/database.js',
-  './services/firebase.js',
-  'https://cdn.tailwindcss.com',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+  './services/firebase.js'
 ];
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS).catch(() => {}))
   );
 });
 
