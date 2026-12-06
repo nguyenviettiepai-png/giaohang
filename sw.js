@@ -33,7 +33,6 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
 
-  // Giữ nguyên bộ nhớ đệm bản đồ Offline
   if (url.hostname.includes('tile.openstreetmap.org') || url.hostname.includes('mt1.google.com')) {
     event.respondWith(
       caches.open(MAP_TILE_CACHE).then(cache =>
@@ -49,7 +48,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Không cache API động (Firebase, Gemini, VietQR, OSRM)
   if (
     url.hostname.includes('firebasedatabase.app') ||
     url.hostname.includes('googleapis.com') ||
@@ -59,7 +57,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Ưu tiên mạng (Network-First) cho HTML/JS để cập nhật ngay bản mới, mất mạng dùng cache
   event.respondWith(
     fetch(req)
       .then(res => {
