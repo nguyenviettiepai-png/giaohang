@@ -265,6 +265,83 @@ const ROUTE_COLORS = ['#dc2626', '#2563eb', '#7c3aed', '#d97706', '#0891b2', '#d
 const fmtVND = n => Number(n || 0).toLocaleString('vi-VN') + ' đ';
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
+function getBankAccountConfig() {
+  const bk = store.bankAccount || store.settings?.bankAccount || {};
+  const bankCode = (bk.bankCode || '').trim();
+  const accountNo = (bk.accountNo || '').trim().replace(/\s+/g, '');
+  const accountName = (bk.accountName || '').trim().toUpperCase();
+  const bankObj = VIETQR_BANKS.find(b => b.code === bankCode);
+  return {
+    bankCode,
+    bankName: bankObj ? bankObj.name : bankCode,
+    accountNo,
+    accountName,
+    isValid: Boolean(bankCode && accountNo)
+  };
+}
+
+function removeVietnameseTones(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildVietQrImageUrl(amount, addInfo = '') {
+  const bk = getBankAccountConfig();
+  if (!bk.isValid) return '';
+  const cleanAmount = Math.max(0, Math.round(Number(amount) || 0));
+  const cleanInfo = removeVietnameseTones(addInfo || 'Thanh toan don hang').slice(0, 50);
+  const params = new URLSearchParams();
+  if (cleanAmount > 0) params.set('amount', String(cleanAmount));
+  if (cleanInfo) params.set('addInfo', cleanInfo);
+  if (bk.accountName) params.set('accountName', removeVietnameseTones(bk.accountName));
+  return `https://img.vietqr.io/image/${encodeURIComponent(bk.bankCode)}-${encodeURIComponent(bk.accountNo)}-compact2.png?${params.toString()}`;
+}
+
+window.openOrderVietQrModal = (orderId) => {
+  const ord = store.orders.find(o => o.orderId === orderId);
+  if (!ord) return;
+  const cust = store.customers.find(c => c.customerId === ord.customerId);
+  const bk = getBankAccountConfig();
+  if (!bk.isValid) {
+    alert('Chưa cấu hình Ngân hàng & Số tài khoản nhận tiền. Vui lòng vào Danh mục & ĐS -> Cài đặt để nhập!');
+    return;
+  }
+
+  const transferTotal = Number(ord.transferPaid || 0) + Number(ord.oldDebtBank || 0);
+  const qrAmount = transferTotal > 0 ? transferTotal : Math.max(0, Number(ord.deliveredTotal || 0));
+  const custLabel = cust?.displayName || cust?.name || 'Khach hang';
+  const addInfo = `TT don ${custLabel}`;
+  const qrUrl = buildVietQrImageUrl(qrAmount, addInfo);
+
+  showModal(`
+    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+      <div>
+        <span class="text-[10px] font-bold text-indigo-700 uppercase">Mã QR Chuyển Khoản Đơn Hàng</span>
+        <h3 class="font-bold text-sm text-slate-900">${custLabel}</h3>
+      </div>
+      <button onclick="closeModal()" class="text-slate-400 p-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 text-center space-y-2.5">
+      <div class="bg-white rounded-2xl p-2.5 inline-block border border-indigo-100 shadow-xs">
+        <img src="${qrUrl}" alt="Mã VietQR" class="w-60 h-auto mx-auto rounded-xl">
+      </div>
+      <div class="text-xs space-y-0.5">
+        <p class="font-extrabold text-indigo-900 text-base">${fmtVND(qrAmount)}</p>
+        <p class="font-bold text-slate-800">${bk.bankName} • <span class="font-mono">${bk.accountNo}</span></p>
+        ${bk.accountName ? `<p class="text-[11px] font-semibold text-slate-600">${bk.accountName}</p>` : ''}
+        <p class="text-[11px] text-slate-500">Nội dung: <b>${removeVietnameseTones(addInfo)}</b></p>
+      </div>
+    </div>
+    <button type="button" onclick="closeModal()" class="btn btn-primary w-full py-2.5">Đóng</button>
+  `);
+};
+
 function showSyncToast(msg, type = 'success') {
   let toast = document.getElementById('sync-toast-banner');
   if (!toast) {
@@ -892,8 +969,6 @@ window.renderMapMarkers = async (skipIfPopupOpen = false) => {
       distBadge.classList.add('hidden');
     }
   }
-
-
 
   const { enabled: inactiveEnabled, minShowDays, alertDaysX } = getInactiveConfig();
   const kw = (document.getElementById('map-search')?.value || '').toLowerCase().trim();
@@ -1914,7 +1989,7 @@ window.openTripSettlementModal = (tripId) => {
                   <td class="p-2 text-center">${s.delivered}</td>
                   <td class="p-2 text-center font-extrabold text-blue-700">${s.expectedOnTruck}</td>
                   <td class="p-2 text-center">
-                    <input type="number" min="0" value="${Math.max(0, s.expectedOnTruck)}" id="settle-ret-${s.productId}" class="inp !w-16 !py-1 text-center font-bold bg-white border-blue-300">
+                    <input type="number" min="0" value="${Math.max(0, s.expectedOnTruck)}" id="settle-ret-${s.productId}" class="inp !w-16 !py-1 text-center font-bold bg-white">
                   </td>
                 </tr>
               `).join('')}
@@ -2246,7 +2321,7 @@ window.stopHoldStep = () => {
 };
 
 // ==========================================
-// 4. LÊN ĐƠN ĐỘC LẬP + HỦY ĐƠN + KIỂM SOÁT TỒN XE
+// 4. LÊN ĐƠN ĐỘC LẬP + HỦY ĐƠN + KIỂM SOÁT TỒN XE + VIETQR
 // ==========================================
 window.setOrderPayMode = (mode) => {
   currentPayMode = mode;
@@ -2271,6 +2346,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
   if (!active) return alert('Bạn cần tạo chuyến và nhận hàng xuất kho trước khi lập đơn!');
   const cust = store.customers.find(c => c.customerId === customerId);
   const existing = editOrderId ? store.orders.find(o => o.orderId === editOrderId) : null;
+  const custLabel = cust?.displayName || cust?.name || 'Khách hàng';
 
   const truckStock = calcVehicleStock(store, active.tripId, existing?.status === 'delivered' ? existing.orderId : null);
   const stockByProd = new Map(truckStock.map(s => [s.productId, Math.max(0, s.expectedOnTruck)]));
@@ -2289,7 +2365,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
         <span class="text-[10px] font-bold text-blue-600 uppercase">
           ${existing?.status === 'pending' ? 'Giao đơn đặt trước' : existing ? 'Sửa đơn hàng' : 'Lên đơn giao hàng'} • Xe: ${active.driverName}
         </span>
-        <h3 class="font-bold text-base text-slate-900 truncate">${cust.displayName || cust.name}</h3>
+        <h3 class="font-bold text-base text-slate-900 truncate">${custLabel}</h3>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         ${existing ? `<button type="button" onclick="cancelOrDeleteOrder('${existing.orderId}')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold" title="Hủy bỏ đơn này nếu bấm nhầm"><i class="fa-solid fa-trash-can mr-1"></i>Hủy đơn</button>` : ''}
@@ -2298,7 +2374,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
       </div>
     </div>
 
-    <div class="space-y-3.5 text-sm">
+    <div id="order-form-root" data-customer-label="${custLabel.replace(/"/g, '&quot;')}" class="space-y-3.5 text-sm">
       <div class="space-y-2.5 max-h-[45vh] overflow-y-auto pr-0.5">
         ${(() => {
           const availableProducts = store.products.filter(p => p.active && (stockByProd.get(p.productId) || 0) > 0);
@@ -2377,6 +2453,29 @@ window.openOrderForm = (customerId, editOrderId = null) => {
           </div>
         </div>
 
+        <!-- KHỐI HIỂN THỊ MÃ VIETQR CHUYỂN KHOẢN CỦA ĐƠN -->
+        <div id="order-vietqr-box" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-indigo-900"><i class="fa-solid fa-qrcode mr-1.5 text-indigo-600"></i>Mã VietQR chuyển khoản đơn hàng</span>
+            <button type="button" onclick="zoomOrderVietQr()" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">
+              <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>Phóng to QR
+            </button>
+          </div>
+          <div id="order-vietqr-content" class="flex flex-col sm:flex-row items-center gap-3 bg-white p-2.5 rounded-xl border border-indigo-100">
+            <img id="order-vietqr-img" src="" alt="Mã QR chuyển khoản" class="w-36 h-auto rounded-lg border border-slate-200 shrink-0">
+            <div class="text-xs space-y-1 text-center sm:text-left min-w-0 flex-1">
+              <p class="text-[11px] text-slate-500">Số tiền chuyển khoản:</p>
+              <p id="order-vietqr-amount" class="text-base font-extrabold text-indigo-700">0 đ</p>
+              <p id="order-vietqr-bank" class="font-bold text-slate-800 truncate"></p>
+              <p id="order-vietqr-acc" class="font-mono font-bold text-slate-700"></p>
+              <p id="order-vietqr-note" class="text-[11px] text-slate-500 truncate"></p>
+            </div>
+          </div>
+          <div id="order-vietqr-missing" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-900 font-semibold">
+            <i class="fa-solid fa-triangle-exclamation mr-1 text-amber-600"></i>Chưa cài đặt Ngân hàng & Số tài khoản nhận tiền. Vào <b>Danh mục & ĐS → Cài đặt</b> để nhập thông tin tạo mã QR.
+          </div>
+        </div>
+
         <div class="flex justify-between items-center text-xs pt-0.5">
           <span class="text-slate-600">Còn nợ lại trên đơn này:</span>
           <span id="ord-debt-display" class="font-bold text-rose-600 text-sm">0 đ</span>
@@ -2392,7 +2491,7 @@ window.openOrderForm = (customerId, editOrderId = null) => {
           </div>
           <div>
             <label class="text-[10px] text-emerald-800">Thu nợ cũ (Chuyển khoản)</label>
-            <input type="number" min="0" value="${existing ? (existing.oldDebtBank || 0) : 0}" id="old-debt-bank" class="inp !py-1 font-bold bg-white">
+            <input type="number" min="0" value="${existing ? (existing.oldDebtBank || 0) : 0}" oninput="recalcOrderModal(false)" id="old-debt-bank" class="inp !py-1 font-bold bg-white">
           </div>
         </div>
       </div>
@@ -2416,6 +2515,54 @@ window.openOrderForm = (customerId, editOrderId = null) => {
     window.setOrderPayMode('cash');
   }
 };
+
+window.zoomOrderVietQr = () => {
+  const imgUrl = document.getElementById('order-vietqr-img')?.src;
+  const title = document.getElementById('order-form-root')?.dataset.customerLabel || 'Khách hàng';
+  if (!imgUrl) return;
+  window.viewFullPhoto(imgUrl, `VietQR - ${title}`);
+};
+
+function updateOrderVietQrPreview(bankAmount) {
+  const box = document.getElementById('order-vietqr-box');
+  if (!box) return;
+  const shouldShow = currentPayMode === 'bank' || bankAmount > 0;
+  if (!shouldShow) {
+    box.classList.add('hidden');
+    return;
+  }
+
+  box.classList.remove('hidden');
+  const bk = getBankAccountConfig();
+  const contentEl = document.getElementById('order-vietqr-content');
+  const missingEl = document.getElementById('order-vietqr-missing');
+
+  if (!bk.isValid) {
+    contentEl?.classList.add('hidden');
+    missingEl?.classList.remove('hidden');
+    return;
+  }
+
+  contentEl?.classList.remove('hidden');
+  missingEl?.classList.add('hidden');
+
+  const custLabel = document.getElementById('order-form-root')?.dataset.customerLabel || 'Khach hang';
+  const addInfo = `TT don ${custLabel}`;
+  const qrUrl = buildVietQrImageUrl(bankAmount, addInfo);
+
+  const imgEl = document.getElementById('order-vietqr-img');
+  if (imgEl && imgEl.src !== qrUrl) imgEl.src = qrUrl;
+
+  const amtEl = document.getElementById('order-vietqr-amount');
+  const bankEl = document.getElementById('order-vietqr-bank');
+  const accEl = document.getElementById('order-vietqr-acc');
+  const noteEl = document.getElementById('order-vietqr-note');
+
+  if (amtEl) amtEl.textContent = fmtVND(bankAmount);
+  if (bankEl) bankEl.textContent = `${bk.bankName}${bk.accountName ? ' • ' + bk.accountName : ''}`;
+  if (accEl) accEl.textContent = `STK: ${bk.accountNo}`;
+  if (noteEl) noteEl.textContent = `ND: ${removeVietnameseTones(addInfo)}`;
+}
 
 window.cancelOrDeleteOrder = async (orderId) => {
   const ord = store.orders.find(o => o.orderId === orderId);
@@ -2488,11 +2635,14 @@ window.recalcOrderModal = (autoFillByMode = true) => {
 
   const cash = Number(cashEl?.value || 0);
   const bank = Number(bankEl?.value || 0);
+  const oldDebtBank = Number(document.getElementById('old-debt-bank')?.value || 0);
   const debt = Math.max(0, total - cash - bank);
 
   totalDisplay.textContent = fmtVND(total);
   const debtDisplay = document.getElementById('ord-debt-display');
   if (debtDisplay) debtDisplay.textContent = fmtVND(debt);
+
+  updateOrderVietQrPreview(bank + oldDebtBank);
 
   const saveBtn = document.getElementById('save-order-btn');
   if (saveBtn) {
@@ -2746,6 +2896,7 @@ function renderOrdersTab() {
                 ${trip ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 shrink-0">${trip.driverName}</span>` : drv ? `<span class="text-[10px] text-slate-400">(${drv.fullName})</span>` : ''}
               </div>
               <div class="flex items-center gap-1 shrink-0">
+                <button onclick="openOrderVietQrModal('${o.orderId}')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px]" title="Hiện mã QR chuyển khoản đơn này"><i class="fa-solid fa-qrcode"></i></button>
                 <button onclick="cancelOrDeleteOrder('${o.orderId}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]" title="Hủy đơn"><i class="fa-solid fa-trash-can"></i></button>
                 ${isPending ? `<button onclick="openQuickAssignOrderModal('${o.orderId}')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px]">+ Chuyến</button>` : ''}
                 ${!isPending ? `<button onclick="openReturnOrderModal('${o.orderId}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-[11px]">Hoàn</button>` : ''}
@@ -3365,7 +3516,6 @@ window.filterAdminCustomers = () => {
     row.style.display = (!kw || txt.includes(kw)) ? '' : 'none';
   });
 };
-
 
 window.moveProductOrder = async (productId, direction) => {
   const idx = store.products.findIndex(p => p.productId === productId);
