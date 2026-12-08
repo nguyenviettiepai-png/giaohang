@@ -323,65 +323,111 @@ function cleanJsonText(raw) {
     .trim();
 }
 
-async function callGeminiFast(apiKey, parts) {
+function parseGeminiKeys(rawKeyInput) {
+  const tokens = String(rawKeyInput || '')
+    .split(/[\n,;\s]+/)
+    .map(k => k.trim())
+    .filter(Boolean);
+  return Array.from(new Set(tokens));
+}
+
+const sleepMs = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function callGeminiFast(apiKeyInput, parts) {
+  const keys = parseGeminiKeys(apiKeyInput);
+  if (!keys.length) {
+    throw new Error('Chưa nhập Gemini API Key. Vào "Danh mục & ĐS -> Cài đặt" để dán Key.');
+  }
+
   const candidates = [
-  { name: 'gemini-2.5-flash-lite', disableThinking: true },
-  { name: 'gemini-2.5-flash', disableThinking: true },
-  { name: 'gemini-flash-latest', disableThinking: false }
-];
+    { name: 'gemini-2.5-flash-lite', disableThinking: true },
+    { name: 'gemini-2.5-flash', disableThinking: true },
+    { name: 'gemini-flash-latest', disableThinking: false }
+  ];
+
   let lastError = '';
+  let hadInvalidKeyError = false;
 
-  for (const model of candidates) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25000);
-    try {
-      const cleanKey = String(apiKey || '').replace(/\s+/g, '');
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model.name + ':generateContent';
-      const genConfig = {
-        temperature: 0.1,
-        responseMimeType: 'application/json'
-      };
-      if (model.disableThinking) {
-        genConfig.thinkingConfig = { thinkingBudget: 0 };
-      }
+  for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+    const cleanKey = keys[kIdx];
+    const keyLabel = `Key #${kIdx + 1} (...${cleanKey.slice(-4)})`;
 
-      const response = await fetch(url, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': cleanKey
-        },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: genConfig
-        })
-      });
+    for (const model of candidates) {
+      const maxAttempts = 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 25000);
+        try {
+          const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model.name + ':generateContent';
+          const genConfig = {
+            temperature: 0.1,
+            responseMimeType: 'application/json'
+          };
+          if (model.disableThinking) {
+            genConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
 
-      if (response.ok) {
-        const data = await response.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-        return cleanJsonText(rawText);
-      }
+          const response = await fetch(url, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': cleanKey
+            },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: genConfig
+            })
+          });
 
-      const errText = await response.text();
-      lastError = `Lỗi AI (${response.status}): ${errText.slice(0, 140)}`;
-      if ([400, 404, 429, 500, 503].includes(response.status)) {
-        continue;
+          if (response.ok) {
+            const data = await response.json();
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+            return cleanJsonText(rawText);
+          }
+
+          const errText = await response.text();
+          lastError = `[${keyLabel} / ${model.name}] Lỗi (${response.status}): ${errText.slice(0, 120)}`;
+
+          if (response.status === 400 && /api key not valid|api_key_invalid/i.test(errText)) {
+            hadInvalidKeyError = true;
+            break;
+          }
+
+          if ([429, 500, 503, 504].includes(response.status)) {
+            if (attempt < maxAttempts) {
+              await sleepMs(700 * attempt);
+              continue;
+            }
+            break;
+          }
+
+          if ([403, 404].includes(response.status)) {
+            break;
+          }
+          break;
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            lastError = `[${keyLabel} / ${model.name}] Hết thời gian chờ 25s.`;
+            if (attempt < maxAttempts) {
+              await sleepMs(500);
+              continue;
+            }
+            break;
+          }
+          lastError = `[${keyLabel} / ${model.name}] ${err.message || 'Lỗi mạng'}`;
+          break;
+        } finally {
+          clearTimeout(timeoutId);
+        }
       }
-      throw new Error(lastError);
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        lastError = 'Kết nối AI quá 25 giây, đang thử máy chủ dự phòng...';
-        continue;
-      }
-      if (lastError) continue;
-      throw err;
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
-  throw new Error(lastError || 'Không thể kết nối AI. Hãy kiểm tra lại API Key trong Cài đặt.');
+
+  if (hadInvalidKeyError && keys.length === 1) {
+    throw new Error(`API Key không hợp lệ (${lastError}). Hãy kiểm tra lại key bắt đầu bằng AIzaSy... trong Cài đặt.`);
+  }
+  throw new Error(lastError || 'Tất cả Key/model đều đang bận hoặc lỗi. Hãy thử lại sau vài giây.');
 }
 
 export async function parseZaloOrdersWithGemini(rawText, store, imageBase64DataUrl = '') {
