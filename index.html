@@ -1085,13 +1085,16 @@ window.renderMapMarkers = async (skipIfPopupOpen = false) => {
           </div>
          </div>`
       : '';
-
+const cleanPhone = (c.phone || '').replace(/[^0-9+]/g, '');
+const phoneHtml = c.phone
+  ? (cleanPhone ? `<a href="tel:${cleanPhone}" style="color:#2563eb;font-weight:800;text-decoration:none;"><i class="fa-solid fa-phone"></i> ${c.phone}</a>` : c.phone)
+  : 'Chưa có SĐT';
     marker.bindPopup(`
       <div style="min-width:235px;max-width:265px;font-family:'Be Vietnam Pro',sans-serif">
         ${photoHtml}
         <p style="font-weight:800;font-size:14px;color:#0f172a;margin:0 0 1px">${labelText}</p>
         ${c.name && c.name !== labelText ? `<p style="font-size:11px;color:#64748b;margin:0 0 3px">${c.name}</p>` : ''}
-        <p style="font-size:11px;color:#475569;margin:0 0 4px">${c.phone || 'Chưa có SĐT'} • ${c.address || ''}</p>
+        <p style="font-size:11px;color:#475569;margin:0 0 4px">${phoneHtml} • ${c.address || ''}</p>
         <p style="font-size:11px;color:${totalDebt > 0 ? '#dc2626' : '#059669'};font-weight:700;margin:0 0 6px">Công nợ: ${fmtVND(totalDebt)}</p>
         ${routeStatusHtml}
         <div style="display:flex;gap:4px;margin-bottom:4px">
