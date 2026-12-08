@@ -2769,7 +2769,7 @@ window.saveOrder = async (customerId, editOrderId) => {
     });
   }
   active.updatedAt = new Date().toISOString();
-
+  reindexPendingStops(active);	
   saveStore(store);
   // Ghi ngay đơn hàng vào nhánh riêng trước để không bị ghi đè chéo bởi xe khác
   await syncSingleOrderToCloud(store, savedOrderObj);
@@ -3135,10 +3135,111 @@ window.recalcSelectedAssignWeight = () => {
   const el = document.getElementById('selected-assign-weight');
   if (el) el.textContent = `${totalW} kg`;
 };
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getStopCoords(stop, trip) {
+  const cust = store.customers?.find(c => c.customerId === stop.customerId);
+  const lat = Number(stop.latitude ?? stop.lat ?? cust?.latitude);
+  const lng = Number(stop.longitude ?? stop.lng ?? cust?.longitude);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+  const drvLoc = store.driverLocations?.[trip?.driverId];
+  if (drvLoc && Number.isFinite(Number(drvLoc.lat)) && Number.isFinite(Number(drvLoc.lng))) {
+    return { lat: Number(drvLoc.lat), lng: Number(drvLoc.lng) };
+  }
+  return null;
+}
+
+function routeLengthKm(points, startPoint = null) {
+  if (!points.length) return 0;
+  let total = 0;
+  let prev = startPoint;
+  for (const pt of points) {
+    if (prev && pt) total += haversineKm(prev.lat, prev.lng, pt.lat, pt.lng);
+    prev = pt;
+  }
+  return total;
+}
+
+function optimizeStopsOrder(stops, trip) {
+  if (!Array.isArray(stops) || stops.length <= 1) return [...(stops || [])];
+
+  const drvLoc = store.driverLocations?.[trip?.driverId];
+  const hasStart = drvLoc && Number.isFinite(Number(drvLoc.lat)) && Number.isFinite(Number(drvLoc.lng));
+  let curCoord = hasStart ? { lat: Number(drvLoc.lat), lng: Number(drvLoc.lng) } : null;
+
+  const remaining = [...stops];
+  const ordered = [];
+
+  // 1. Tham lam chọn điểm gần nhất tiếp theo
+  while (remaining.length) {
+    if (!curCoord) {
+      const next = remaining.shift();
+      ordered.push(next);
+      curCoord = getStopCoords(next, trip);
+      continue;
+    }
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const coord = getStopCoords(remaining[i], trip);
+      const d = coord ? haversineKm(curCoord.lat, curCoord.lng, coord.lat, coord.lng) : Infinity;
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const [picked] = remaining.splice(bestIdx, 1);
+    ordered.push(picked);
+    const pickedCoord = getStopCoords(picked, trip);
+    if (pickedCoord) curCoord = pickedCoord;
+  }
+
+  // 2. Cải tiến 2-opt để gỡ các đoạn cắt chéo / đi vòng
+  const startCoord = hasStart ? { lat: Number(drvLoc.lat), lng: Number(drvLoc.lng) } : null;
+  let improved = true;
+  let guard = 0;
+  while (improved && guard++ < 40) {
+    improved = false;
+    const coords = ordered.map(s => getStopCoords(s, trip));
+    const currentLen = routeLengthKm(coords, startCoord);
+    for (let i = 0; i < ordered.length - 1; i++) {
+      for (let j = i + 1; j < ordered.length; j++) {
+        const candidate = [
+          ...ordered.slice(0, i),
+          ...ordered.slice(i, j + 1).reverse(),
+          ...ordered.slice(j + 1)
+        ];
+        const candCoords = candidate.map(s => getStopCoords(s, trip));
+        if (routeLengthKm(candCoords, startCoord) + 0.05 < currentLen) {
+          ordered.splice(0, ordered.length, ...candidate);
+          improved = true;
+          break;
+        }
+      }
+      if (improved) break;
+    }
+  }
+
+  return ordered;
+}
+
 function reindexPendingStops(trip) {
   if (!trip || !Array.isArray(trip.plannedStops)) return;
   const delivered = trip.plannedStops.filter(s => s.status === 'delivered');
-  const pending = trip.plannedStops.filter(s => s.status !== 'delivered');
+  const pending = optimizeStopsOrder(
+    trip.plannedStops.filter(s => s.status !== 'delivered'),
+    trip
+  );
   const startSeq = delivered.length + 1;
   pending.forEach((st, idx) => {
     st.seq = startSeq + idx;
@@ -4143,6 +4244,7 @@ window.saveManualPreOrder = async () => {
       });
     }
     trip.updatedAt = new Date().toISOString();
+    reindexPendingStops(trip);
   }
 
   saveStore(store);
