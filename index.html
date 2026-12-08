@@ -573,7 +573,11 @@ function updateMapTripFilterDropdown() {
   const sel = document.getElementById('map-trip-filter');
   if (!sel) return;
   const prevVal = sel.value;
-  const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+  const isDriver = currentUser?.role === 'driver';
+  const activeTrips = store.trips.filter(t =>
+    ['loading', 'active'].includes(t.status) &&
+    (!isDriver || t.driverId === currentUser.userId)
+  );
 
   let opts = '';
   if (currentUser?.role === 'admin') {
@@ -585,15 +589,17 @@ function updateMapTripFilterDropdown() {
     opts += `<option value="${t.tripId}">${drv?.fullName || t.driverName || t.tripCode} ${plate ? `(${plate})` : ''}</option>`;
   });
   if (!activeTrips.length) {
-    opts = `<option value="NONE">Chưa có tuyến đang chạy</option>`;
+    opts = `<option value="NONE">${isDriver ? 'Chưa có tuyến của bạn' : 'Chưa có tuyến đang chạy'}</option>`;
   }
   sel.innerHTML = opts;
 
   if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
     sel.value = prevVal;
-  } else {
+  } else if (activeTrips.length) {
     const myTrip = getActiveTrip();
-    if (myTrip) sel.value = myTrip.tripId;
+    sel.value = myTrip ? myTrip.tripId : activeTrips[0].tripId;
+  } else {
+    sel.value = 'NONE';
   }
 }
 
@@ -885,9 +891,11 @@ window.renderMapMarkers = async (skipIfPopupOpen = false) => {
   if (skipIfPopupOpen && map && map._popup && map._popup.isOpen()) return;
   markersLayer.clearLayers();
   routesLayer.clearLayers();
-
-  const selectedTripFilter = document.getElementById('map-trip-filter')?.value || 'ALL';
   const activeTrips = store.trips.filter(t => ['loading', 'active'].includes(t.status));
+  const isDriver = currentUser?.role === 'driver';
+const selectedTripFilter = isDriver
+  ? (getActiveTrip()?.tripId || 'NONE')
+  : (document.getElementById('map-trip-filter')?.value || (activeTrips[0]?.tripId || 'ALL'));
   const tripsToDraw = selectedTripFilter === 'ALL'
     ? activeTrips
     : activeTrips.filter(t => t.tripId === selectedTripFilter);
