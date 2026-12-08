@@ -3135,7 +3135,17 @@ window.recalcSelectedAssignWeight = () => {
   const el = document.getElementById('selected-assign-weight');
   if (el) el.textContent = `${totalW} kg`;
 };
-
+function reindexPendingStops(trip) {
+  if (!trip || !Array.isArray(trip.plannedStops)) return;
+  const delivered = trip.plannedStops.filter(s => s.status === 'delivered');
+  const pending = trip.plannedStops.filter(s => s.status !== 'delivered');
+  const startSeq = delivered.length + 1;
+  pending.forEach((st, idx) => {
+    st.seq = startSeq + idx;
+  });
+  trip.plannedStops = [...delivered, ...pending];
+  trip.updatedAt = new Date().toISOString();
+}
 window.confirmAssignOrdersToTrip = async () => {
   const tripId = document.getElementById('assign-target-trip')?.value;
   if (!tripId) return alert('Vui lòng tạo chuyến giao xe trước khi xếp tuyến!');
@@ -3164,7 +3174,7 @@ window.confirmAssignOrdersToTrip = async () => {
     }
   }
   trip.updatedAt = new Date().toISOString();
-
+  reindexPendingStops(trip);
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -4199,7 +4209,7 @@ window.confirmQuickAssignOrder = async (orderId) => {
     });
   }
   trip.updatedAt = new Date().toISOString();
-
+  reindexPendingStops(trip);
   saveStore(store);
   await syncSingleOrderToCloud(store, ord);
   await persistAndSync();
@@ -4271,6 +4281,7 @@ window.confirmPickPendingIntoTrip = async (tripId) => {
     }
   }
   trip.updatedAt = new Date().toISOString();
+  reindexPendingStops(trip);
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -4295,6 +4306,7 @@ window.unassignOrderFromTrip = async (orderId) => {
       trip.plannedStops.forEach((s, idx) => { s.seq = idx + 1; });
     }
     trip.updatedAt = new Date().toISOString();
+	reindexPendingStops(trip);
   }
 
   saveStore(store);
