@@ -281,7 +281,7 @@ if (syncedBank && store) {
         savePhotoToLocalCache(c.customerId, c.photo);
       }
       const cachedImg = photoCache[c.customerId] || c.photo || '';
-  const cachedImg = photoCache[c.customerId] || c.photo || '';
+
   return {
     ...c,
     hasPhoto: Boolean(c.hasPhoto || cachedImg),
