@@ -214,11 +214,14 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
 
     const localKey = (store?.settings?.geminiApiKey || '').trim();
     const sharedKey = localKey || remote?.sharedGeminiKey || '';
+    const syncedBank = store?.bankAccount || store?.settings?.bankAccount || remote?.bankAccount || null;
+    const syncedInactiveAlert = store?.inactiveAlert || store?.settings?.inactiveAlert || remote?.inactiveAlert || null;
+    const mergedInactiveReset = { ...(remote?.inactiveResetMap || {}), ...(store?.inactiveResetMap || {}) };
 
     const payload = {
-	  bankAccount: syncedBank,
-	  inactiveAlert: syncedInactiveAlert,
-	  inactiveResetMap: { ...(remote?.inactiveResetMap || {}), ...(store?.inactiveResetMap || {}) },	
+      bankAccount: syncedBank,
+      inactiveAlert: syncedInactiveAlert,
+      inactiveResetMap: mergedInactiveReset,
       deletedIds: mergedDeleted,
       sharedGeminiKey: sharedKey,
       users: remote ? mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users) : store.users,
@@ -259,11 +262,21 @@ export async function pullStateFromCloud(store) {
     if (remote.sharedGeminiKey && store?.settings) {
       store.settings.geminiApiKey = remote.sharedGeminiKey.trim();
     }
-	const syncedBank = remote.bankAccount || store?.bankAccount || store?.settings?.bankAccount || null;
-if (syncedBank && store) {
-  store.bankAccount = syncedBank;
-  store.settings = { ...(store.settings || {}), bankAccount: syncedBank };
-}
+
+    const syncedBank = remote.bankAccount || store?.bankAccount || store?.settings?.bankAccount || null;
+    if (syncedBank && store) {
+      store.bankAccount = syncedBank;
+      store.settings = { ...(store.settings || {}), bankAccount: syncedBank };
+    }
+
+    const syncedInactiveAlert = remote.inactiveAlert || store?.inactiveAlert || store?.settings?.inactiveAlert || null;
+    if (syncedInactiveAlert && store) {
+      store.inactiveAlert = syncedInactiveAlert;
+      store.settings = { ...(store.settings || {}), inactiveAlert: syncedInactiveAlert };
+    }
+
+    const mergedInactiveReset = { ...(store?.inactiveResetMap || {}), ...(remote?.inactiveResetMap || {}) };
+
     const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote.deletedIds);
     const remoteOrdersRaw = normalizeList(remote.orders);
     const mergedOrders = (remote.orders === undefined || remote.orders === null) && remote.resetOrdersAt
@@ -282,30 +295,31 @@ if (syncedBank && store) {
       }
       const cachedImg = photoCache[c.customerId] || c.photo || '';
 
-  return {
-    ...c,
-    hasPhoto: Boolean(c.hasPhoto || cachedImg),
-    photo: cachedImg
-  };
-});
+      return {
+        ...c,
+        hasPhoto: Boolean(c.hasPhoto || cachedImg),
+        photo: cachedImg
+      };
+    });
 
-return {
-  ...remote,
-  deletedIds: mergedDeleted,
-  users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
-  customers: mergedCustomers,
-  products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
-  vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
-  trips: mergedTrips,
-  orders: mergedOrders,
-  inventoryMovements: normalizeList(remote.inventoryMovements).filter(m => !m.tripId || validTripIds.has(m.tripId)),
-  customerPrices: normalizeList(remote.customerPrices),
-  bankAccount: syncedBank,
-  inactiveAlert: syncedInactiveAlert,
-  inactiveResetMap: mergedInactiveReset
-};
-} catch (e) {
-  return null;
+    return {
+      ...remote,
+      deletedIds: mergedDeleted,
+      users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
+      customers: mergedCustomers,
+      products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
+      vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
+      trips: mergedTrips,
+      orders: mergedOrders,
+      inventoryMovements: normalizeList(remote.inventoryMovements).filter(m => !m.tripId || validTripIds.has(m.tripId)),
+      customerPrices: normalizeList(remote.customerPrices),
+      bankAccount: syncedBank,
+      inactiveAlert: syncedInactiveAlert,
+      inactiveResetMap: mergedInactiveReset
+    };
+  } catch (e) {
+    return null;
+  }
 }
 
 export async function pushDriverLocationOnly(store, userId, locationData) {
