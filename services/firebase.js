@@ -216,6 +216,9 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
     const sharedKey = localKey || remote?.sharedGeminiKey || '';
 
     const payload = {
+	  bankAccount: syncedBank,
+	  inactiveAlert: syncedInactiveAlert,
+	  inactiveResetMap: { ...(remote?.inactiveResetMap || {}), ...(store?.inactiveResetMap || {}) },	
       deletedIds: mergedDeleted,
       sharedGeminiKey: sharedKey,
       users: remote ? mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users) : store.users,
@@ -256,7 +259,11 @@ export async function pullStateFromCloud(store) {
     if (remote.sharedGeminiKey && store?.settings) {
       store.settings.geminiApiKey = remote.sharedGeminiKey.trim();
     }
-
+	const syncedBank = remote.bankAccount || store?.bankAccount || store?.settings?.bankAccount || null;
+if (syncedBank && store) {
+  store.bankAccount = syncedBank;
+  store.settings = { ...(store.settings || {}), bankAccount: syncedBank };
+}
     const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote.deletedIds);
     const remoteOrdersRaw = normalizeList(remote.orders);
     const mergedOrders = (remote.orders === undefined || remote.orders === null) && remote.resetOrdersAt
@@ -292,6 +299,7 @@ export async function pullStateFromCloud(store) {
       orders: mergedOrders,
       inventoryMovements: normalizeList(remote.inventoryMovements).filter(m => !m.tripId || validTripIds.has(m.tripId)),
       customerPrices: normalizeList(remote.customerPrices)
+	  bankAccount: syncedBank,
     };
   } catch (e) {
     return null;
