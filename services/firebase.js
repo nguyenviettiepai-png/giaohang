@@ -281,29 +281,31 @@ if (syncedBank && store) {
         savePhotoToLocalCache(c.customerId, c.photo);
       }
       const cachedImg = photoCache[c.customerId] || c.photo || '';
-      return {
-        ...c,
-        hasPhoto: Boolean(c.hasPhoto || cachedImg),
-        photo: cachedImg
-      };
-    });
+  const cachedImg = photoCache[c.customerId] || c.photo || '';
+  return {
+    ...c,
+    hasPhoto: Boolean(c.hasPhoto || cachedImg),
+    photo: cachedImg
+  };
+});
 
-    return {
-      ...remote,
-      deletedIds: mergedDeleted,
-      users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
-      customers: mergedCustomers,
-      products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
-      vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
-      trips: mergedTrips,
-      orders: mergedOrders,
-      inventoryMovements: normalizeList(remote.inventoryMovements).filter(m => !m.tripId || validTripIds.has(m.tripId)),
-      customerPrices: normalizeList(remote.customerPrices)
-	  bankAccount: syncedBank,
-    };
-  } catch (e) {
-    return null;
-  }
+return {
+  ...remote,
+  deletedIds: mergedDeleted,
+  users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
+  customers: mergedCustomers,
+  products: mergeByKey(store.products, remote.products, 'productId', mergedDeleted.products),
+  vehicles: mergeByKey(store.vehicles, remote.vehicles, 'vehicleId'),
+  trips: mergedTrips,
+  orders: mergedOrders,
+  inventoryMovements: normalizeList(remote.inventoryMovements).filter(m => !m.tripId || validTripIds.has(m.tripId)),
+  customerPrices: normalizeList(remote.customerPrices),
+  bankAccount: syncedBank,
+  inactiveAlert: syncedInactiveAlert,
+  inactiveResetMap: mergedInactiveReset
+};
+} catch (e) {
+  return null;
 }
 
 export async function pushDriverLocationOnly(store, userId, locationData) {
