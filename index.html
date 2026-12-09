@@ -393,7 +393,11 @@ store = {
       showSyncToast(`Đã đồng bộ! Hiện có ${store.customers.length} khách hàng.`, 'success');
     } else {
       const ok = await pushStateToCloud(store);
-      
+      showSyncToast(ok ? 'Đã đẩy dữ liệu lên đám mây!' : 'Lỗi kết nối Firebase.', ok ? 'success' : 'error');
+    }
+  } catch (e) {
+    showSyncToast('Lỗi đồng bộ mạng.', 'error');
+  } finally {
     if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate"></i>';
   }
 };
