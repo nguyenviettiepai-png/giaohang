@@ -218,11 +218,10 @@
 <script type="module">
 import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, calcCustomersDebtReport, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
 import {
-  isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud,
+  isCloudSyncEnabled,
   parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini,
   pruneOldSettledTrips, pushDriverLocationOnly,
-  saveCustomerPhotoToCloud, fetchCustomerPhotoFromCloud, getCachedCustomerPhoto,
-  syncSingleOrderToCloud, deleteSingleOrderFromCloud
+  saveCustomerPhotoToCloud, fetchCustomerPhotoFromCloud, getCachedCustomerPhoto
 } from './services/firebase.js';
 
 if ('serviceWorker' in navigator) {
@@ -232,14 +231,6 @@ if ('serviceWorker' in navigator) {
 let store = loadStore();
 store.trips = pruneOldSettledTrips(store.trips);
 saveStore(store);
-if (isCloudSyncEnabled(store) && navigator.onLine) {
-  pullStateFromCloud(store).then(remote => {
-    if (remote && Array.isArray(remote.users)) {
-      store = { ...store, ...remote, settings: store.settings };
-      saveStore(store);
-    }
-  });
-}
 let currentUser = null;
 let map = null;
 let markersLayer = null;
@@ -343,6 +334,9 @@ window.openOrderVietQrModal = (orderId) => {
 };
 
 function showSyncToast(msg, type = 'success') {
+  if (type === 'success' && isCloudSyncEnabled(store) && (pendingSync().length || !lastCloudSaveOk)) {
+    msg = 'Đã lưu trên máy; còn dữ liệu chưa đồng bộ cloud.'; type = 'error';
+  }
   let toast = document.getElementById('sync-toast-banner');
   if (!toast) {
     toast = document.createElement('div');
@@ -358,68 +352,291 @@ function showSyncToast(msg, type = 'success') {
   window._toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, 3800);
 }
 
-async function persistAndSync(forceOverwrite = false) {
-  isSyncingNow = true;
-  try {
-    store.trips = pruneOldSettledTrips(store.trips);
-    saveStore(store);
-    if (isCloudSyncEnabled(store)) {
-      await pushStateToCloud(store, forceOverwrite);
-    }
-  } finally {
-    isSyncingNow = false;
+// Đồng bộ có điều kiện (ETag Firebase REST): không bao giờ ghi từ snapshot cũ.
+// Chỉ áp dụng delta cục bộ; nếu máy khác ghi trong lúc xử lý, đọc lại và thử lại.
+const SYNC_LIST_KEYS = {
+  users: 'userId', customers: 'customerId', products: 'productId',
+  vehicles: 'vehicleId', sources: 'sourceId', trips: 'tripId',
+  orders: 'orderId', inventoryMovements: 'movementId',
+  customerPrices: r => JSON.stringify([r.customerId, r.productId])
+};
+const SYNC_SCALARS = ['units', 'bankAccount', 'inactiveAlert', 'sharedGeminiKey'];
+const SYNC_MAPS = ['inactiveResetMap', 'deletedIds'];
+const syncList = v => Array.isArray(v) ? v.filter(Boolean) : Object.values(v || {}).filter(Boolean);
+const syncId = (k, item) => typeof SYNC_LIST_KEYS[k] === 'function' ? SYNC_LIST_KEYS[k](item) : item[SYNC_LIST_KEYS[k]];
+const syncClone = v => v === undefined ? undefined : structuredClone(v);
+const syncCanonical = v => Array.isArray(v) ? v.map(syncCanonical) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined && v[k] !== null).map(k => [k, syncCanonical(v[k])])) : v;
+const syncEqual = (a,b) => JSON.stringify(syncCanonical(a)) === JSON.stringify(syncCanonical(b));
+const syncTime = v => typeof v === 'number' ? v : Date.parse(v || '') || 0;
+function cloudShape(s) {
+  const out = {};
+  for (const k of Object.keys(SYNC_LIST_KEYS)) {
+    out[k] = syncList(s[k]).map(r => {
+      if (k !== 'customers') return syncClone(r);
+      const {photo, ...rest} = r;
+      return {...rest, hasPhoto: Boolean(rest.hasPhoto || photo)};
+    });
   }
+  for (const k of SYNC_SCALARS) out[k] = syncClone(s[k] ?? null);
+  out.sharedGeminiKey = s.settings?.geminiApiKey ?? s.sharedGeminiKey ?? '';
+  for (const k of SYNC_MAPS) out[k] = syncClone(s[k] || {});
+  out.resetOrdersAt = s.resetOrdersAt || null;
+  return out;
 }
-
+// Một lần giữ bản cache cũ để người quản trị có thể phục hồi đơn chưa từng lên cloud.
+try {
+  if (!localStorage.getItem('sgddt_pre_etag_backup_v1')) {
+    localStorage.setItem('sgddt_pre_etag_backup_v1', JSON.stringify(store));
+  }
+} catch (_) {}
+let syncBaseline = cloudShape(store);
+let syncTail = Promise.resolve();
+let syncJobs = 0;
+let lastCloudSaveOk = true;
+function pendingSync() {
+  if (!Array.isArray(store._pendingCloudChanges)) store._pendingCloudChanges = [];
+  return store._pendingCloudChanges;
+}
+function collectSyncChanges() {
+  const next = cloudShape(store);
+  const changes = [];
+  for (const k of Object.keys(SYNC_LIST_KEYS)) {
+    const a = new Map(syncList(syncBaseline[k]).map(r => [syncId(k,r),r]));
+    const b = new Map(syncList(next[k]).map(r => [syncId(k,r),r]));
+    for (const id of new Set([...a.keys(), ...b.keys()])) {
+      if (id && !syncEqual(a.get(id),b.get(id))) {
+        // Không biến việc lọc chuyến cũ trên máy thành lệnh xóa cloud.
+        if (k === 'trips' && !b.has(id) && !next.deletedIds?.trips?.[id]) continue;
+        // Đơn thiếu trong cache không phải lệnh xóa; chỉ dấu xóa rõ ràng mới được phép.
+        if (k === 'orders' && !b.has(id) && !next.deletedIds?.orders?.[id]) continue;
+        changes.push({k,id,before:a.get(id) ?? null,after:b.get(id) ?? null});
+      }
+    }
+  }
+  for (const k of [...SYNC_SCALARS, 'resetOrdersAt']) {
+    if (!syncEqual(syncBaseline[k],next[k])) changes.push({k,before:syncBaseline[k] ?? null,after:next[k] ?? null});
+  }
+  for (const k of SYNC_MAPS) {
+    const a = syncBaseline[k] || {}, b = next[k] || {};
+    if (k === 'deletedIds') {
+      for (const group of Object.keys(b)) for (const [id,at] of Object.entries(b[group] || {})) {
+        if (!syncEqual(a[group]?.[id],at)) changes.push({k,group,id,after:at});
+      }
+    } else {
+      for (const [id,at] of Object.entries(b)) if (!syncEqual(a[id],at)) changes.push({k,id,after:at});
+    }
+  }
+  for (const c of changes) {
+    const q = pendingSync();
+    const idx = q.findIndex(x => x.k === c.k && x.id === c.id && x.group === c.group);
+    // Giữ phiên bản gốc để phát hiện 2 máy sửa cùng một đơn.
+    const entry = {...c, token: uid('sync')};
+    if (idx >= 0) { entry.before = q[idx].before; q[idx] = entry; }
+    else q.push(entry);
+  }
+  syncBaseline = next;
+}
+function queueCloudJob(fn) {
+  syncJobs++;
+  isSyncingNow = true;
+  const job = syncTail.then(fn);
+  syncTail = job.catch(() => {}).finally(() => {
+    syncJobs--;
+    isSyncingNow = syncJobs > 0;
+  });
+  return job;
+}
+function cloudEndpoint() {
+  const raw = String(store.settings?.firebaseDbUrl || '').trim();
+  const match = raw.match(/^https:\/\/[a-zA-Z0-9.-]+\.(?:firebasedatabase\.app|firebaseio\.com)/);
+  if (!match) throw new Error('Link Firebase không hợp lệ.');
+  return match[0] + '/sgddt_live.json';
+}
+async function readCloudVersion(url) {
+  const res = await fetch(url + '?t=' + Date.now(), {headers:{'X-Firebase-ETag':'true'}, cache:'no-store'});
+  if (!res.ok) throw new Error('Không đọc được Firebase ('+res.status+').');
+  const etag = res.headers.get('ETag');
+  if (!etag) throw new Error('Firebase không trả ETag; dừng ghi để bảo vệ dữ liệu.');
+  return {raw:await res.json(),etag};
+}
+function applyCloudChanges(raw, changes, seed) {
+  const result = syncClone(raw || seed);
+  delete result._pendingCloudChanges;
+  // Giữ các nhánh ngoài phạm vi ứng dụng, không xóa dữ liệu mà client không biết.
+  const lists = {};
+  for (const k of Object.keys(SYNC_LIST_KEYS)) lists[k] = new Map(syncList(result[k]).map(r=>[syncId(k,r),r]));
+  result.deletedIds = result.deletedIds || {};
+  for (const c of changes) {
+    if (c.k === 'deletedIds') {
+      const g = result.deletedIds[c.group] ||= {};
+      g[c.id] = Math.max(syncTime(g[c.id]),syncTime(c.after));
+    }
+  }
+  for (const c of changes) {
+    if (c.k === 'deletedIds') continue;
+    if (c.k === 'inactiveResetMap') {
+      result.inactiveResetMap ||= {};
+      result.inactiveResetMap[c.id] = c.after;
+    } else if (c.k === 'resetOrdersAt') {
+      if (syncTime(c.after) > syncTime(result.resetOrdersAt)) result.resetOrdersAt = c.after;
+    } else if (lists[c.k]) {
+      const map = lists[c.k], current = map.get(c.id);
+      if (c.after === null) {
+        if (c.k !== 'orders' || result.deletedIds.orders?.[c.id]) map.delete(c.id);
+        continue;
+      }
+      if (result.deletedIds[c.k]?.[c.id]) continue;
+      if (c.k === 'orders' && syncTime(c.after.createdAt) <= syncTime(result.resetOrdersAt) && result.resetOrdersAt) continue;
+      // Không ghi đè đơn mà thiết bị khác đã chỉnh sau bản gốc.
+      if (c.k === 'orders' && current && !syncEqual(current,c.before) && !syncEqual(current,c.after)) {
+        throw new Error('Đơn '+c.id+' đã thay đổi trên máy khác. Giữ bản lưu cục bộ; cần kiểm tra xung đột.');
+      }
+      // Chỉ thay đổi trường đã sửa, giữ các trường khác của bản cloud.
+      if (current && c.before && c.k !== 'orders') {
+        const merged = {...current};
+        for (const field of new Set([...Object.keys(c.before),...Object.keys(c.after)])) {
+          if (!syncEqual(c.before[field],c.after[field])) {
+            if (c.after[field] === undefined) delete merged[field];
+            else merged[field] = c.after[field];
+          }
+        }
+        map.set(c.id,merged);
+      } else map.set(c.id,syncClone(c.after));
+    } else result[c.k] = syncClone(c.after);
+  }
+  for (const [k,map] of Object.entries(lists)) {
+    for (const id of map.keys()) if (result.deletedIds[k]?.[id]) map.delete(id);
+    if (k === 'orders' && result.resetOrdersAt) {
+      for (const [id,o] of map) if (syncTime(o.createdAt) <= syncTime(result.resetOrdersAt)) {
+        (result.deletedIds.orders ||= {})[id] = syncTime(result.resetOrdersAt); map.delete(id);
+      }
+    }
+    if (k === 'inventoryMovements') for (const [id,m] of map) if (result.deletedIds.trips?.[m.tripId]) map.delete(id);
+    result[k] = k === 'orders' ? Object.fromEntries(map) : Array.from(map.values());
+    if (k === 'products') result[k].sort((a,b)=>(Number(a.sortOrder)||999999)-(Number(b.sortOrder)||999999));
+  }
+  result.updatedAt = new Date().toISOString();
+  return result;
+}
+function adoptCloud(raw) {
+  if (!raw) return;
+  // Ghi nhận mọi thay đổi phát sinh trong lúc request đang chạy trước khi nhận cloud.
+  collectSyncChanges();
+  const q = pendingSync();
+  const view = q.length ? applyCloudChanges(raw,q,cloudShape(store)) : raw;
+  const localPhotos = new Map(store.customers.map(c=>[c.customerId,c.photo]));
+  for (const k of Object.keys(SYNC_LIST_KEYS)) store[k] = syncList(view[k]).filter(r=>!view.deletedIds?.[k]?.[syncId(k,r)]);
+  store.customers = store.customers.map(c=>({...c,photo:(c.hasPhoto || c.photo) ? getCachedCustomerPhoto(c.customerId,localPhotos.get(c.customerId)||c.photo||'') : ''}));
+  store.trips = pruneOldSettledTrips(store.trips);
+  store.orders = store.orders.filter(o=>!view.deletedIds?.orders?.[o.orderId] && (!view.resetOrdersAt || syncTime(o.createdAt)>syncTime(view.resetOrdersAt)));
+  for (const k of [...SYNC_SCALARS,...SYNC_MAPS,'resetOrdersAt','updatedAt']) if (view[k] !== undefined) store[k] = syncClone(view[k]);
+  store.deletedIds ||= {};
+  for (const k of ['customers','products','users','orders','trips']) store.deletedIds[k] ||= {};
+  store.driverLocations = {...(store.driverLocations||{}),...(view.driverLocations||{})};
+  store.settings = {...store.settings,geminiApiKey:view.sharedGeminiKey ?? store.settings.geminiApiKey,bankAccount:store.bankAccount,inactiveAlert:store.inactiveAlert};
+  syncBaseline = cloudShape(store);
+  saveStore(store);
+}
+async function flushCloudChanges(allowSeed = false) {
+  if (!isCloudSyncEnabled(store) || !navigator.onLine) return false;
+  const url = cloudEndpoint();
+  let batch = syncClone(pendingSync());
+  const seed = {...cloudShape(store),driverLocations:syncClone(store.driverLocations||{})};
+  // Retry ảnh của khách đang chờ đồng bộ; ảnh vẫn lưu ở nhánh tách riêng.
+  for (const c of batch.filter(c=>c.k==='customers' && c.after?.hasPhoto)) {
+    const photo = store.customers.find(x=>x.customerId===c.id)?.photo;
+    if (photo?.startsWith('data:image') && !await saveCustomerPhotoToCloud(store,c.id,photo)) {
+      throw new Error('Chưa tải được ảnh khách hàng; sẽ thử lại.');
+    }
+  }
+  for (let attempt=0; attempt<8; attempt++) {
+    const {raw,etag} = await readCloudVersion(url);
+    // Khi nâng cấp, phục hồi đơn chỉ còn trên máy do lỗi ghi đè cũ.
+    // Không phục hồi đơn đã có dấu xóa hoặc được tạo trước lần reset toàn bộ.
+    if (raw && !store._etagMigratedUrl) {
+      const remoteIds = new Set(syncList(raw.orders).map(o=>o.orderId));
+      for (const o of seed.orders) {
+        if (!o.orderId || remoteIds.has(o.orderId) || raw.deletedIds?.orders?.[o.orderId] ||
+            seed.deletedIds?.orders?.[o.orderId] ||
+            (raw.resetOrdersAt && syncTime(o.createdAt)<=syncTime(raw.resetOrdersAt)) ||
+            batch.some(c=>c.k==='orders' && c.id===o.orderId)) continue;
+        const c = {k:'orders',id:o.orderId,before:null,after:o,token:uid('sync')};
+        pendingSync().push(c); batch.push(syncClone(c));
+      }
+      store._etagMigratedUrl = url;
+      saveStore(store);
+    }
+    if (!batch.length && (raw || !allowSeed)) {
+      if (raw) adoptCloud(raw);
+      return Boolean(raw);
+    }
+    // Upload ảnh nằm ngoài giao dịch; nếu ảnh chậm thì ETag vẫn bảo vệ dữ liệu.
+    const payload = applyCloudChanges(raw,batch,seed);
+    const res = await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json','if-match':etag},body:JSON.stringify(payload)});
+    if (res.status === 412) continue;
+    if (!res.ok) throw new Error('Firebase từ chối lưu ('+res.status+').');
+    collectSyncChanges();
+    const sent = new Set(batch.map(c=>c.token));
+    // Nếu cùng bản ghi được sửa thêm khi đang lưu, giữ delta mới, cập nhật gốc.
+    for (const c of pendingSync()) {
+      const sentChange = batch.find(b=>b.k===c.k && b.id===c.id && b.group===c.group);
+      if (sentChange && !sent.has(c.token)) c.before = syncClone(sentChange.after);
+    }
+    store._pendingCloudChanges = pendingSync().filter(c=>!sent.has(c.token));
+    saveStore(store);
+    adoptCloud(payload);
+    return true;
+  }
+  throw new Error('Cloud đang có nhiều máy ghi cùng lúc. Bản lưu cục bộ được giữ để thử lại.');
+}
+async function persistAndSync() {
+  store.trips = pruneOldSettledTrips(store.trips);
+  collectSyncChanges();
+  saveStore(store);
+  lastCloudSaveOk = !isCloudSyncEnabled(store);
+  if (!isCloudSyncEnabled(store)) return false;
+  return queueCloudJob(async ()=>{
+    try {
+      lastCloudSaveOk = await flushCloudChanges(true);
+      if (!lastCloudSaveOk) showSyncToast('Đã lưu trên máy; chưa đồng bộ cloud. Sẽ thử lại khi có mạng.','error');
+      return lastCloudSaveOk;
+    } catch(e) {
+      lastCloudSaveOk = false;
+      showSyncToast('Đã lưu trên máy; '+e.message,'error');
+      return false;
+    }
+  });
+}
 window.manualCloudSync = async () => {
   const btn = document.getElementById('sync-btn');
-  if (!isCloudSyncEnabled(store)) {
-    showSyncToast('Chưa gắn link Firebase trong mục Cài đặt!', 'error');
-    return;
-  }
+  if (!isCloudSyncEnabled(store)) return showSyncToast('Chưa gắn link Firebase!','error');
   if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate fa-spin"></i>';
   try {
-    const remote = await pullStateFromCloud(store);
-    if (remote && Array.isArray(remote.customers)) {
-      const mergedBank = remote.bankAccount || store.bankAccount || store.settings?.bankAccount || null;
-store = {
-  ...store,
-  ...remote,
-  bankAccount: mergedBank,
-  settings: { ...(store.settings || {}), ...(remote.settings || {}), bankAccount: mergedBank }
+    collectSyncChanges(); saveStore(store);
+    const ok = await queueCloudJob(()=>flushCloudChanges(true));
+    lastCloudSaveOk = ok;
+    if (ok) { if(currentUser) refreshAll(false); showSyncToast('Đã đồng bộ dữ liệu cloud!','success'); }
+    else showSyncToast('Chưa đồng bộ được; dữ liệu trên máy vẫn được giữ.','error');
+  } catch(e) { lastCloudSaveOk=false; showSyncToast(e.message,'error'); }
+  finally { if(btn) btn.innerHTML='<i class="fa-solid fa-rotate"></i>'; }
 };
-      saveStore(store);
-      refreshAll(false);
-      showSyncToast(`Đã đồng bộ! Hiện có ${store.customers.length} khách hàng.`, 'success');
-    } else {
-      const ok = await pushStateToCloud(store);
-      showSyncToast(ok ? 'Đã đẩy dữ liệu lên đám mây!' : 'Lỗi kết nối Firebase.', ok ? 'success' : 'error');
-    }
-  } catch (e) {
-    showSyncToast('Lỗi đồng bộ mạng.', 'error');
-  } finally {
-    if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate"></i>';
-  }
-};
-
+async function safeCloudPull() {
+  if (!isCloudSyncEnabled(store) || !navigator.onLine) return;
+  if (isSyncingNow) { await syncTail; return; }
+  try {
+    collectSyncChanges(); saveStore(store);
+    const ok = await queueCloudJob(()=>flushCloudChanges(false));
+    if (ok) lastCloudSaveOk = true;
+    if (ok && currentUser) refreshAll(false);
+  } catch(e) { lastCloudSaveOk = false; console.warn('Đồng bộ cloud:',e.message); }
+}
 function startAutoCloudSync() {
   clearInterval(syncIntervalId);
   if (!isCloudSyncEnabled(store)) return;
-  syncIntervalId = setInterval(async () => {
-    if (!navigator.onLine || draggingCustomerId || isSyncingNow) return;
-    const remote = await pullStateFromCloud(store);
-    if (remote && remote.updatedAt && !isSyncingNow) {
-      const mergedBank = remote.bankAccount || store.bankAccount || store.settings?.bankAccount || null;
-store = {
-  ...store,
-  ...remote,
-  bankAccount: mergedBank,
-  settings: { ...(store.settings || {}), ...(remote.settings || {}), bankAccount: mergedBank }
-};
-saveStore(store);
-      refreshAll(false);
-    }
-  }, 12000);
+  syncIntervalId = setInterval(()=>{
+    if (!navigator.onLine || draggingCustomerId || isSyncingNow || !document.getElementById('modal-backdrop')?.classList.contains('hidden')) return;
+    safeCloudPull();
+  },12000);
 }
 
 function updateOnlineBadge() {
@@ -427,7 +644,7 @@ function updateOnlineBadge() {
   if (!b) return;
   const cloud = isCloudSyncEnabled(store);
   if (navigator.onLine) {
-    b.textContent = cloud ? 'Online • Cloud' : 'Online';
+    b.textContent = cloud ? (pendingSync().length ? 'Online • Chờ sync' : 'Online • Cloud') : 'Online';
     b.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
   } else {
     b.textContent = 'Offline (GPS OK)';
@@ -492,15 +709,8 @@ window.handleLogin = async (isAuto = false) => {
   const p = document.getElementById('login-pass').value.trim();
   const remember = document.getElementById('login-remember')?.checked;
 
+  if (isCloudSyncEnabled(store) && navigator.onLine) await safeCloudPull();
   let found = store.users.find(x => x.username === u && x.password === p && x.active);
-  if (!found && isCloudSyncEnabled(store) && navigator.onLine) {
-    const remote = await pullStateFromCloud(store);
-    if (remote && Array.isArray(remote.users)) {
-      store = { ...store, ...remote, settings: store.settings };
-      saveStore(store);
-      found = store.users.find(x => x.username === u && x.password === p && x.active);
-    }
-  }
   if (!found) {
     if (!isAuto) alert('Sai tên đăng nhập hoặc mật khẩu!');
     return;
@@ -617,7 +827,6 @@ function updateMapTripFilterDropdown() {
 
 function refreshAll(reloadLocal = true) {
   if (reloadLocal) {
-    store = loadStore();
     store.trips = pruneOldSettledTrips(store.trips);
   }
   updateOnlineBadge();
@@ -1809,7 +2018,7 @@ window.confirmDeleteAndReturnTrip = async (tripId) => {
       o.tripId = null;
       o.driverId = null;
       o.updatedAt = new Date().toISOString();
-      await syncSingleOrderToCloud(store, o);
+
     }
   }
 
@@ -2627,7 +2836,7 @@ window.cancelOrDeleteOrder = async (orderId) => {
 
   appendAudit(store, currentUser.userId, 'CANCEL_ORDER', 'ORDERS', orderId, { customerId: ord.customerId }, null);
   saveStore(store);
-  await deleteSingleOrderFromCloud(store, orderId);
+
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -2793,8 +3002,7 @@ window.saveOrder = async (customerId, editOrderId) => {
   active.updatedAt = new Date().toISOString();
   reindexPendingStops(active);	
   saveStore(store);
-  // Ghi ngay đơn hàng vào nhánh riêng trước để không bị ghi đè chéo bởi xe khác
-  await syncSingleOrderToCloud(store, savedOrderObj);
+
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -2884,7 +3092,7 @@ window.confirmReturnOrder = async (orderId) => {
 
   appendAudit(store, currentUser.userId, 'RETURN_ORDER', 'ORDERS', orderId, null, { newTotal, returnSourceId });
   saveStore(store);
-  await syncSingleOrderToCloud(store, ord);
+
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -3133,7 +3341,7 @@ window.runGeminiZaloParser = async () => {
           note: entry.note || 'Đơn từ AI'
         };
         store.orders.unshift(newOrd);
-        await syncSingleOrderToCloud(store, newOrd);
+
         createdCount++;
       }
     }
@@ -3284,7 +3492,7 @@ window.confirmAssignOrdersToTrip = async () => {
       ord.tripId = tripId;
       ord.driverId = trip.driverId;
       ord.updatedAt = new Date().toISOString();
-      await syncSingleOrderToCloud(store, ord);
+
       clearCustomerInactiveHistory(ord.customerId);
       if (!trip.plannedStops.some(s => s.customerId === ord.customerId)) {
         trip.plannedStops.push({
@@ -3464,6 +3672,7 @@ window.saveCloudAiSettings = async () => {
   const minShowDays = Math.max(0, Number(document.getElementById('set-inactive-min-days')?.value ?? 3));
   const alertDaysX = Math.max(1, Number(document.getElementById('set-inactive-x-days')?.value ?? 5));
 
+  if (pendingSync().length && document.getElementById('set-firebase-url').value.trim() !== store.settings.firebaseDbUrl) return alert('Hãy đồng bộ dữ liệu đang chờ trước khi đổi Firebase.');
   store.bankAccount = { bankCode, accountNo, accountName, updatedAt: new Date().toISOString() };
   store.inactiveAlert = { enabled: alertEnabled, minShowDays, alertDaysX, badgeAlertDays: alertDaysX, updatedAt: new Date().toISOString() };
   store.settings.bankAccount = store.bankAccount;
@@ -3472,16 +3681,7 @@ window.saveCloudAiSettings = async () => {
   store.settings.firebaseDbUrl = document.getElementById('set-firebase-url').value.trim();
   saveStore(store);
 
-  if (isCloudSyncEnabled(store)) {
-  await pushStateToCloud(store);
-    const remote = await pullStateFromCloud(store);
-    if (remote && Array.isArray(remote.customers) && remote.customers.length > 0) {
-      store = { ...store, ...remote, bankAccount: store.bankAccount, inactiveAlert: store.inactiveAlert, inactiveResetMap: store.inactiveResetMap, settings: store.settings };
-      saveStore(store);
-    } else {
-      await pushStateToCloud(store);
-    }
-  }
+  await persistAndSync();
   closeModal();
   refreshAll();
   startAutoCloudSync();
@@ -3586,6 +3786,7 @@ window.deleteDriverAccount = async (userId) => {
 };
 
 window.resetAllOrdersAndRoutes = async () => {
+  if (currentUser?.role !== "admin" || !navigator.onLine || !isCloudSyncEnabled(store)) return alert("Cần quyền quản trị và kết nối cloud để đặt lại đơn.");
   if (!confirm('Xác nhận XÓA SẠCH các đơn hàng và khôi phục toàn bộ điểm trên bản đồ về trạng thái sẵn sàng giao mới?\n(Lưu ý: Số hàng hóa đã xuất lên xe vẫn được giữ nguyên; hàng trên xe chỉ tất toán khi Kết thúc & Đối soát chuyến).')) {
     return;
   }
@@ -3598,7 +3799,7 @@ window.resetAllOrdersAndRoutes = async () => {
     }
   });
   appendAudit(store, currentUser.userId, 'RESET_ALL_ORDERS_KEEP_STOCK', 'SYSTEM', 'ALL', null, { at: new Date().toISOString() });
-  await persistAndSync(true);
+  await persistAndSync();
   refreshAll();
   showSyncToast('Đã xóa sạch đơn & khôi phục điểm giao (Vẫn giữ nguyên hàng trên xe)!', 'success');
 };
@@ -4225,7 +4426,7 @@ window.saveManualPreOrder = async () => {
   }
 
   saveStore(store);
-  await syncSingleOrderToCloud(store, newOrd);
+
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -4290,7 +4491,7 @@ window.confirmQuickAssignOrder = async (orderId) => {
   trip.updatedAt = new Date().toISOString();
   reindexPendingStops(trip);
   saveStore(store);
-  await syncSingleOrderToCloud(store, ord);
+
   await persistAndSync();
   closeModal();
   refreshAll();
@@ -4348,7 +4549,7 @@ window.confirmPickPendingIntoTrip = async (tripId) => {
       ord.tripId = tripId;
       ord.driverId = trip.driverId;
       ord.updatedAt = new Date().toISOString();
-      await syncSingleOrderToCloud(store, ord);
+
       if (!trip.plannedStops.some(s => s.customerId === ord.customerId)) {
         trip.plannedStops.push({
           customerId: ord.customerId,
@@ -4389,7 +4590,7 @@ window.unassignOrderFromTrip = async (orderId) => {
   }
 
   saveStore(store);
-  await syncSingleOrderToCloud(store, ord);
+
   await persistAndSync();
   refreshAll();
   showSyncToast('Đã gỡ đơn khỏi chuyến và trả về danh sách Đơn chờ!', 'success');
@@ -4398,6 +4599,6 @@ window.unassignOrderFromTrip = async (orderId) => {
 </body>
 <!-- sync check: 2026-12-10 -->
 <script>
-  window.__BUILD_SYNC_CHECK__ = '2026-12-10-sync';
+  window.__BUILD_SYNC_CHECK__ = '2026-12-10-sync-etag-v2';
 </script>
 </html>

@@ -296,3 +296,40 @@ export function appendAudit(store, userId, action, objectType, objectId, oldVal,
   });
   if (store.auditLogs.length > 500) store.auditLogs.length = 500;
 }
+
+// ==========================================
+// HỢP NHẤT ĐƠN HÀNG THEO orderId (TRÁNH GHI ĐÈ MẤT ĐƠN MÁY KHÁC)
+// ==========================================
+export function mergeOrdersById(localOrders = [], cloudOrders = [], deletedOrdersMap = {}) {
+  const toTime = (val) => {
+    if (!val) return 0;
+    const t = typeof val === 'number' ? val : Date.parse(val);
+    return Number.isFinite(t) ? t : 0;
+  };
+
+  const mergedMap = new Map();
+
+  const putOrder = (o) => {
+    if (!o || !o.orderId) return;
+    const deletedAt = toTime(deletedOrdersMap?.[o.orderId]);
+    const orderTime = toTime(o.updatedAt || o.deliveredAt || o.createdAt);
+
+    if (deletedAt > 0 && orderTime <= deletedAt) return;
+
+    const existing = mergedMap.get(o.orderId);
+    if (!existing) {
+      mergedMap.set(o.orderId, o);
+      return;
+    }
+
+    const existingTime = toTime(existing.updatedAt || existing.deliveredAt || existing.createdAt);
+    if (orderTime >= existingTime) {
+      mergedMap.set(o.orderId, { ...existing, ...o });
+    }
+  };
+
+  (Array.isArray(cloudOrders) ? cloudOrders : []).forEach(putOrder);
+  (Array.isArray(localOrders) ? localOrders : []).forEach(putOrder);
+
+  return Array.from(mergedMap.values());
+}
