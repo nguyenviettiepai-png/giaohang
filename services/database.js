@@ -288,13 +288,3 @@ export function appendAudit(store, userId, action, objectType, objectId, oldVal,
   });
   if (store.auditLogs.length > 500) store.auditLogs.length = 500;
 }
-```[cite: 7]
-
----
-
-### 2. Code bổ sung cho file giao diện HTML (`index_4.html` / `index.html`)
-
-#### Bước A: Thêm `calcCustomersDebtReport` vào dòng `import` từ `./services/database.js`
-Sửa dòng import hiện tại thành:
-```javascript
-import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, calcCustomersDebtReport, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
