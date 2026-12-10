@@ -3348,18 +3348,6 @@ window.exportCustomerDebtExcel = () => {
   XLSX.utils.book_append_sheet(wb, wsDetail, 'Chi_tiet_don_con_no');
   XLSX.writeFile(wb, `Bao_cao_cong_no_khach_hang_${todayISO()}.xlsx`);
 };
-```[cite: 34]
-
-### Lưu ý khi dán trong Notepad++:
-* Ở dòng 3304 hiện tại của bạn đang thiếu dấu `}` đóng cho `function calcCustomerDebtSummary()` trước `const wsSummary = ...`—đoạn trên đã đóng ngoặc `}` đầy đủ.
-* Sau khi dán xong, nhớ kiểm tra xem ngay dưới `debtOrders` có còn dấu `])` hoặc `});` lẻ nào của bản cũ không thì xóa đi, bấm `Ctrl + S` lưu file, rồi `F5` lại trang web trên Chrome.
-    });
-  const wsDetail = XLSX.utils.json_to_sheet(debtOrders.length ? debtOrders : [{ 'Thông báo': 'Không có đơn hàng nào còn dư nợ' }]);
-
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'Tong_hop_cong_no_KH');
-  XLSX.utils.book_append_sheet(wb, wsDetail, 'Chi_tiet_don_con_no');
-  XLSX.writeFile(wb, `Bao_cao_cong_no_khach_hang_${todayISO()}.xlsx`);
-};
 
 window.filterDebtCustomerTable = () => {
   const kw = (document.getElementById('debt-search-inp')?.value || '').toLowerCase().trim();
