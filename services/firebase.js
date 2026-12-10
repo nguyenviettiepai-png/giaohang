@@ -179,6 +179,11 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
   const baseUrl = cleanDbUrl(store?.settings?.firebaseDbUrl);
   if (!baseUrl || !navigator.onLine) return false;
   try {
+    const localKeyBeforePull = (store?.settings?.geminiApiKey || '').trim();
+    const localBankBeforePull = store?.bankAccount || store?.settings?.bankAccount || null;
+    const hasLocalKeyOverride = Boolean(store?._dirtyGeminiKey && localKeyBeforePull);
+    const hasLocalBankOverride = Boolean(store?._dirtyBankAccount && localBankBeforePull);
+
     const remote = forceOverwrite ? null : await pullStateFromCloud(store);
     const mergedDeleted = mergeDeletedMaps(store.deletedIds, remote?.deletedIds);
 
@@ -212,9 +217,22 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
       }
     });
 
-    const localKey = (store?.settings?.geminiApiKey || '').trim();
-    const sharedKey = localKey || remote?.sharedGeminiKey || '';
-    const syncedBank = store?.bankAccount || store?.settings?.bankAccount || remote?.bankAccount || null;
+    const sharedKey = hasLocalKeyOverride
+      ? localKeyBeforePull
+      : ((store?.settings?.geminiApiKey || '').trim() || remote?.sharedGeminiKey || '');
+
+    const syncedBank = hasLocalBankOverride
+      ? localBankBeforePull
+      : (store?.bankAccount || store?.settings?.bankAccount || remote?.bankAccount || null);
+
+    if (store) {
+      if (sharedKey && store.settings) store.settings.geminiApiKey = sharedKey;
+      if (syncedBank) {
+        store.bankAccount = syncedBank;
+        store.settings = { ...(store.settings || {}), bankAccount: syncedBank };
+      }
+    }
+
     const syncedInactiveAlert = store?.inactiveAlert || store?.settings?.inactiveAlert || remote?.inactiveAlert || null;
     const mergedInactiveReset = { ...(remote?.inactiveResetMap || {}), ...(store?.inactiveResetMap || {}) };
 
@@ -244,6 +262,11 @@ export async function pushStateToCloud(store, forceOverwrite = false) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
+
+    if (res.ok && store) {
+      store._dirtyGeminiKey = false;
+      store._dirtyBankAccount = false;
+    }
     return res.ok;
   } catch (e) {
     return false;
@@ -259,11 +282,18 @@ export async function pullStateFromCloud(store) {
     const remote = await res.json();
     if (!remote || typeof remote !== 'object') return null;
 
-    if (remote.sharedGeminiKey && store?.settings) {
-      store.settings.geminiApiKey = remote.sharedGeminiKey.trim();
+    const currentLocalKey = (store?.settings?.geminiApiKey || '').trim();
+    const effectiveKey = store?._dirtyGeminiKey && currentLocalKey
+      ? currentLocalKey
+      : ((remote.sharedGeminiKey || '').trim() || currentLocalKey);
+    if (effectiveKey && store?.settings) {
+      store.settings.geminiApiKey = effectiveKey;
     }
 
-    const syncedBank = remote.bankAccount || store?.bankAccount || store?.settings?.bankAccount || null;
+    const currentLocalBank = store?.bankAccount || store?.settings?.bankAccount || null;
+    const syncedBank = store?._dirtyBankAccount && currentLocalBank
+      ? currentLocalBank
+      : (remote.bankAccount || currentLocalBank || null);
     if (syncedBank && store) {
       store.bankAccount = syncedBank;
       store.settings = { ...(store.settings || {}), bankAccount: syncedBank };
@@ -304,6 +334,7 @@ export async function pullStateFromCloud(store) {
 
     return {
       ...remote,
+      sharedGeminiKey: effectiveKey,
       deletedIds: mergedDeleted,
       users: mergeByKey(store.users, remote.users, 'userId', mergedDeleted.users),
       customers: mergedCustomers,
