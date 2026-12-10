@@ -62,17 +62,17 @@ export function loadStore() {
       trips: del.trips || {}
     };
 
-   const customers = Array.isArray(parsed.customers)
-  ? parsed.customers
-      .filter(c => c && !deletedIds.customers[c.customerId])
-      .map(c => ({
-        ...c,
-        displayName: c.displayName || c.name,
-        photo: c.photo || '',
-        pinColor: c.pinColor || '',
-        openingDebt: Math.max(0, Number(c.openingDebt || 0))
-      }))
-  : DEFAULT_DATA.customers;
+    const customers = Array.isArray(parsed.customers)
+      ? parsed.customers
+          .filter(c => c && !deletedIds.customers[c.customerId])
+          .map(c => ({
+            ...c,
+            displayName: c.displayName || c.name,
+            photo: c.photo || '',
+            pinColor: c.pinColor || '',
+            openingDebt: Math.max(0, Number(c.openingDebt || 0))
+          }))
+      : DEFAULT_DATA.customers;
 
     const users = Array.isArray(parsed.users) && parsed.users.length
       ? parsed.users
@@ -184,19 +184,6 @@ export function getOrderOldDebtPaid(order) {
   return Math.max(splitPaid, directPaid, 0);
 }
 
-const customers = Array.isArray(parsed.customers)
-  ? parsed.customers
-      .filter(c => c && !deletedIds.customers[c.customerId])
-      .map(c => ({
-        ...c,
-        displayName: c.displayName || c.name,
-        photo: c.photo || '',
-        pinColor: c.pinColor || '',
-        openingDebt: Math.max(0, Number(c.openingDebt || 0))
-      }))
-  : DEFAULT_DATA.customers;
-
-// 2. Trong calcCustomersDebtReport(store):
 export function calcCustomersDebtReport(store) {
   const customers = Array.isArray(store?.customers) ? store.customers : [];
   const orders = Array.isArray(store?.orders) ? store.orders : [];
