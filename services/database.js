@@ -62,11 +62,17 @@ export function loadStore() {
       trips: del.trips || {}
     };
 
-    const customers = Array.isArray(parsed.customers)
-      ? parsed.customers
-          .filter(c => c && !deletedIds.customers[c.customerId])
-          .map(c => ({ ...c, displayName: c.displayName || c.name, photo: c.photo || '', pinColor: c.pinColor || '' }))
-      : DEFAULT_DATA.customers;
+   const customers = Array.isArray(parsed.customers)
+  ? parsed.customers
+      .filter(c => c && !deletedIds.customers[c.customerId])
+      .map(c => ({
+        ...c,
+        displayName: c.displayName || c.name,
+        photo: c.photo || '',
+        pinColor: c.pinColor || '',
+        openingDebt: Math.max(0, Number(c.openingDebt || 0))
+      }))
+  : DEFAULT_DATA.customers;
 
     const users = Array.isArray(parsed.users) && parsed.users.length
       ? parsed.users
@@ -178,6 +184,19 @@ export function getOrderOldDebtPaid(order) {
   return Math.max(splitPaid, directPaid, 0);
 }
 
+const customers = Array.isArray(parsed.customers)
+  ? parsed.customers
+      .filter(c => c && !deletedIds.customers[c.customerId])
+      .map(c => ({
+        ...c,
+        displayName: c.displayName || c.name,
+        photo: c.photo || '',
+        pinColor: c.pinColor || '',
+        openingDebt: Math.max(0, Number(c.openingDebt || 0))
+      }))
+  : DEFAULT_DATA.customers;
+
+// 2. Trong calcCustomersDebtReport(store):
 export function calcCustomersDebtReport(store) {
   const customers = Array.isArray(store?.customers) ? store.customers : [];
   const orders = Array.isArray(store?.orders) ? store.orders : [];
@@ -191,6 +210,7 @@ export function calcCustomersDebtReport(store) {
       name: c.name || c.displayName || '',
       phone: c.phone || '',
       address: c.address || '',
+      openingDebt: Math.max(0, Number(c.openingDebt || 0)),
       orderCount: 0,
       totalPurchased: 0,
       totalPaid: 0,
@@ -211,6 +231,7 @@ export function calcCustomersDebtReport(store) {
         name: 'Khách lẻ',
         phone: '',
         address: '',
+        openingDebt: 0,
         orderCount: 0,
         totalPurchased: 0,
         totalPaid: 0,
@@ -233,9 +254,9 @@ export function calcCustomersDebtReport(store) {
   const rows = Array.from(map.values())
     .map(r => ({
       ...r,
-      currentDebt: Math.max(0, r.grossOrderDebt - r.oldDebtCollectedTotal)
+      currentDebt: Math.max(0, (r.openingDebt || 0) + r.grossOrderDebt - r.oldDebtCollectedTotal)
     }))
-    .filter(r => r.orderCount > 0 || r.grossOrderDebt > 0 || r.oldDebtCollectedTotal > 0)
+    .filter(r => r.orderCount > 0 || (r.openingDebt || 0) > 0 || r.grossOrderDebt > 0 || r.oldDebtCollectedTotal > 0)
     .sort((a, b) => b.currentDebt - a.currentDebt || b.totalPurchased - a.totalPurchased);
 
   const totalAllDebt = rows.reduce((s, r) => s + r.currentDebt, 0);

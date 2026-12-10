@@ -1211,6 +1211,10 @@ window.openNewCustomerModal = () => {
         <label class="block text-[10px] font-bold text-blue-700 mb-1">Tên hiển thị trên đầu ghim bản đồ (*)</label>
         <input id="nc-display" class="inp border-blue-300 font-bold" placeholder="VD: Cô Lan, Quán Bình Minh...">
       </div>
+	  <div>
+  <label class="block text-[10px] font-bold text-slate-500 mb-1">Công nợ đầu kỳ (VND)</label>
+  <input id="nc-opening-debt" type="number" min="0" step="1000" class="inp" value="0" placeholder="0" />
+</div>
       <div>
         <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên đầy đủ cửa hàng / Chủ hộ</label>
         <input id="nc-name" class="inp" placeholder="VD: Cửa hàng tạp hóa Cô Lan">
@@ -1251,7 +1255,7 @@ window.saveNewCustomer = async () => {
   if (!displayName && !fullName) return alert('Vui lòng nhập Tên hiển thị hoặc Tên cửa hàng');
   const photoData = document.getElementById('nc-photo-data').value || '';
   const customerId = uid('c');
-
+  const openingDebt = Math.max(0, Number(document.getElementById('nc-opening-debt')?.value || 0));
   const cust = {
     customerId,
     displayName: displayName || fullName,
@@ -1267,7 +1271,8 @@ window.saveNewCustomer = async () => {
     createdBy: currentUser.userId,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    active: true
+    active: true,
+	openingDebt
   };
   store.customers.push(cust);
   if (photoData) {
@@ -1310,6 +1315,10 @@ window.openEditCustomerModal = async (customerId) => {
         <label class="block text-[10px] font-bold text-blue-700 mb-1">Tên hiển thị trên đầu ghim bản đồ (*)</label>
         <input id="ec-display" class="inp border-blue-300 font-bold" value="${c.displayName || c.name || ''}">
       </div>
+	  <div>
+  <label class="block text-[10px] font-bold text-slate-500 mb-1">Công nợ đầu kỳ (VND)</label>
+  <input id="ec-opening-debt" type="number" min="0" step="1000" class="inp" value="${Math.max(0, Number(c.openingDebt || 0))}" />
+</div>
       <div>
         <label class="block text-[10px] font-semibold text-slate-500 mb-1">Tên đầy đủ cửa hàng / Chủ hộ</label>
         <input id="ec-name" class="inp" value="${c.name || ''}">
@@ -1360,6 +1369,7 @@ window.saveEditCustomer = async (customerId) => {
   if (idx === -1) return;
   const displayName = document.getElementById('ec-display').value.trim();
   const fullName = document.getElementById('ec-name').value.trim();
+  const openingDebt = Math.max(0, Number(document.getElementById('ec-opening-debt')?.value || 0));
   if (!displayName && !fullName) return alert('Tên hiển thị không được để trống');
 
   const newPhoto = document.getElementById('ec-photo-data').value || '';
@@ -1370,7 +1380,7 @@ window.saveEditCustomer = async (customerId) => {
   store.customers[idx] = {
     ...store.customers[idx],
     displayName: displayName || fullName,
-    name: fullName || displayName,
+    name: fullName || displayName,openingDebt,
     phone: document.getElementById('ec-phone').value.trim(),
     address: document.getElementById('ec-addr').value.trim(),
     note: document.getElementById('ec-note').value.trim(),
