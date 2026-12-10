@@ -184,6 +184,19 @@ export function getOrderOldDebtPaid(order) {
   return Math.max(splitPaid, directPaid, 0);
 }
 
+// Tiền đã thu không bị sửa khi hoàn hàng. Tiền hoàn thực tế được lưu riêng.
+export function getOrderPaymentSummary(order = {}) {
+  const money = v => Math.max(0, Number.isFinite(Number(v)) ? Number(v) : 0);
+  const cash = money(order.cashPaid), bank = money(order.transferPaid);
+  const refundCash = money(order.refundCash), refundBank = money(order.refundBank);
+  const total = money(order.deliveredTotal);
+  const netCash = cash - refundCash, netBank = bank - refundBank;
+  const netPaid = netCash + netBank;
+  return { cash, bank, refundCash, refundBank, netCash, netBank, netPaid,
+    total, appliedToOrder: Math.min(total, Math.max(0, netPaid)),
+    debt: Math.max(0, total - netPaid), excess: Math.max(0, netPaid - total) };
+}
+
 export function calcCustomersDebtReport(store) {
   const customers = Array.isArray(store?.customers) ? store.customers : [];
   const orders = Array.isArray(store?.orders) ? store.orders : [];
@@ -203,6 +216,9 @@ export function calcCustomersDebtReport(store) {
       totalPaid: 0,
       oldDebtCollectedTotal: 0,
       grossOrderDebt: 0,
+      excessPaidTotal: 0,
+      refundCashTotal: 0,
+      refundBankTotal: 0,
       currentDebt: 0,
       lastOrderDate: ''
     });
@@ -224,6 +240,9 @@ export function calcCustomersDebtReport(store) {
         totalPaid: 0,
         oldDebtCollectedTotal: 0,
         grossOrderDebt: 0,
+      excessPaidTotal: 0,
+      refundCashTotal: 0,
+      refundBankTotal: 0,
         currentDebt: 0,
         lastOrderDate: ''
       };
@@ -231,24 +250,32 @@ export function calcCustomersDebtReport(store) {
     }
     rec.orderCount += 1;
     rec.totalPurchased += Number(o.deliveredTotal || 0);
-    rec.totalPaid += Number(o.cashPaid || 0) + Number(o.transferPaid || 0);
-    rec.grossOrderDebt += Math.max(0, Number(o.debtAmount || 0));
+    const p = getOrderPaymentSummary(o);
+    rec.totalPaid += p.netPaid;
+    // Giữ số nợ lịch sử đối với đơn cũ không có trường thanh toán đầy đủ.
+    rec.grossOrderDebt += o.cashPaid == null && o.transferPaid == null
+      ? Math.max(0, Number(o.debtAmount || 0)) : p.debt;
+    rec.excessPaidTotal += p.excess;
+    rec.refundCashTotal += p.refundCash;
+    rec.refundBankTotal += p.refundBank;
     rec.oldDebtCollectedTotal += getOrderOldDebtPaid(o);
     const dStr = (o.createdAt || '').slice(0, 10);
     if (dStr && dStr > rec.lastOrderDate) rec.lastOrderDate = dStr;
   });
 
   const rows = Array.from(map.values())
-    .map(r => ({
-      ...r,
-      currentDebt: Math.max(0, (r.openingDebt || 0) + r.grossOrderDebt - r.oldDebtCollectedTotal)
-    }))
+    .map(r => {
+      // Tiền dư giữ lại cấn trừ công nợ chung; nếu không còn nợ thì là số dư có của khách.
+      const balance = (r.openingDebt || 0) + r.grossOrderDebt - r.oldDebtCollectedTotal - r.excessPaidTotal;
+      return {...r, currentDebt: Math.max(0,balance), customerCredit: Math.max(0,-balance)};
+    })
     .filter(r => r.orderCount > 0 || (r.openingDebt || 0) > 0 || r.grossOrderDebt > 0 || r.oldDebtCollectedTotal > 0)
     .sort((a, b) => b.currentDebt - a.currentDebt || b.totalPurchased - a.totalPurchased);
 
   const totalAllDebt = rows.reduce((s, r) => s + r.currentDebt, 0);
   const debtorCount = rows.filter(r => r.currentDebt > 0).length;
-  return { rows, totalAllDebt, debtorCount };
+  const totalCustomerCredit = rows.reduce((s,r)=>s+r.customerCredit,0);
+  return { rows, totalAllDebt, debtorCount, totalCustomerCredit };
 }
 
 export function haversineKm(lat1, lon1, lat2, lon2) {
