@@ -3298,12 +3298,15 @@ window.confirmAssignOrdersToTrip = async () => {
 
 // ==========================================
 // 6. BÁO CÁO TỔNG HỢP CÔNG NỢ KHÁCH HÀNG & XUẤT EXCEL KẾ TOÁN
-// ==========================================
 function calcCustomerDebtSummary() {
   return calcCustomersDebtReport(store);
 }
 
-const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
+window.exportCustomerDebtExcel = () => {
+  const { rows } = calcCustomersDebtReport(store);
+  const wb = XLSX.utils.book_new();
+
+  const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
     'STT': idx + 1,
     'Mã KH': r.customerId,
     'Tên hiển thị': r.displayName,
@@ -3317,6 +3320,7 @@ const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
     'Dư nợ còn lại (VND)': r.currentDebt,
     'Ngày giao gần nhất': r.lastOrderDate
   })));
+
   const debtOrders = store.orders
     .filter(o => o.status === 'delivered' && Number(o.debtAmount || 0) > 0)
     .map(o => {
@@ -3334,6 +3338,21 @@ const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
         'Còn nợ trên đơn': o.debtAmount,
         'Ghi chú': o.note || ''
       };
+    });
+
+  const wsDetail = XLSX.utils.json_to_sheet(
+    debtOrders.length ? debtOrders : [{ 'Thông báo': 'Không có đơn hàng nào còn dư nợ' }]
+  );
+
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'Tong_hop_cong_no_KH');
+  XLSX.utils.book_append_sheet(wb, wsDetail, 'Chi_tiet_don_con_no');
+  XLSX.writeFile(wb, `Bao_cao_cong_no_khach_hang_${todayISO()}.xlsx`);
+};
+```[cite: 34]
+
+### Lưu ý khi dán trong Notepad++:
+* Ở dòng 3304 hiện tại của bạn đang thiếu dấu `}` đóng cho `function calcCustomerDebtSummary()` trước `const wsSummary = ...`—đoạn trên đã đóng ngoặc `}` đầy đủ.
+* Sau khi dán xong, nhớ kiểm tra xem ngay dưới `debtOrders` có còn dấu `])` hoặc `});` lẻ nào của bản cũ không thì xóa đi, bấm `Ctrl + S` lưu file, rồi `F5` lại trang web trên Chrome.
     });
   const wsDetail = XLSX.utils.json_to_sheet(debtOrders.length ? debtOrders : [{ 'Thông báo': 'Không có đơn hàng nào còn dư nợ' }]);
 
