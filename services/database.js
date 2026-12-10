@@ -168,6 +168,81 @@ export function calcVehicleStock(store, tripId, excludeOrderId = null) {
   return Object.values(stockMap);
 }
 
+// ==========================================
+// BỔ SUNG LỖI 3: TÍNH CÔNG NỢ CÓ TRỪ THU NỢ CŨ
+// ==========================================
+export function getOrderOldDebtPaid(order) {
+  if (!order) return 0;
+  const splitPaid = Number(order.oldDebtCash || 0) + Number(order.oldDebtBank || 0);
+  const directPaid = Number(order.oldDebtCollected || 0);
+  return Math.max(splitPaid, directPaid, 0);
+}
+
+export function calcCustomersDebtReport(store) {
+  const customers = Array.isArray(store?.customers) ? store.customers : [];
+  const orders = Array.isArray(store?.orders) ? store.orders : [];
+
+  const map = new Map();
+  customers.forEach(c => {
+    if (!c?.customerId) return;
+    map.set(c.customerId, {
+      customerId: c.customerId,
+      displayName: c.displayName || c.name || '',
+      name: c.name || c.displayName || '',
+      phone: c.phone || '',
+      address: c.address || '',
+      orderCount: 0,
+      totalPurchased: 0,
+      totalPaid: 0,
+      oldDebtCollectedTotal: 0,
+      grossOrderDebt: 0,
+      currentDebt: 0,
+      lastOrderDate: ''
+    });
+  });
+
+  orders.forEach(o => {
+    if (!o || o.status !== 'delivered' || !o.customerId) return;
+    let rec = map.get(o.customerId);
+    if (!rec) {
+      rec = {
+        customerId: o.customerId,
+        displayName: 'Khách lẻ',
+        name: 'Khách lẻ',
+        phone: '',
+        address: '',
+        orderCount: 0,
+        totalPurchased: 0,
+        totalPaid: 0,
+        oldDebtCollectedTotal: 0,
+        grossOrderDebt: 0,
+        currentDebt: 0,
+        lastOrderDate: ''
+      };
+      map.set(o.customerId, rec);
+    }
+    rec.orderCount += 1;
+    rec.totalPurchased += Number(o.deliveredTotal || 0);
+    rec.totalPaid += Number(o.cashPaid || 0) + Number(o.transferPaid || 0);
+    rec.grossOrderDebt += Math.max(0, Number(o.debtAmount || 0));
+    rec.oldDebtCollectedTotal += getOrderOldDebtPaid(o);
+    const dStr = (o.createdAt || '').slice(0, 10);
+    if (dStr && dStr > rec.lastOrderDate) rec.lastOrderDate = dStr;
+  });
+
+  const rows = Array.from(map.values())
+    .map(r => ({
+      ...r,
+      currentDebt: Math.max(0, r.grossOrderDebt - r.oldDebtCollectedTotal)
+    }))
+    .filter(r => r.orderCount > 0 || r.grossOrderDebt > 0 || r.oldDebtCollectedTotal > 0)
+    .sort((a, b) => b.currentDebt - a.currentDebt || b.totalPurchased - a.totalPurchased);
+
+  const totalAllDebt = rows.reduce((s, r) => s + r.currentDebt, 0);
+  const debtorCount = rows.filter(r => r.currentDebt > 0).length;
+  return { rows, totalAllDebt, debtorCount };
+}
+
 export function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -213,3 +288,13 @@ export function appendAudit(store, userId, action, objectType, objectId, oldVal,
   });
   if (store.auditLogs.length > 500) store.auditLogs.length = 500;
 }
+```[cite: 7]
+
+---
+
+### 2. Code bổ sung cho file giao diện HTML (`index_4.html` / `index.html`)
+
+#### Bước A: Thêm `calcCustomersDebtReport` vào dòng `import` từ `./services/database.js`
+Sửa dòng import hiện tại thành:
+```javascript
+import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, calcCustomersDebtReport, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';

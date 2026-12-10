@@ -216,7 +216,7 @@
 </div>
 
 <script type="module">
-import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
+import { loadStore, saveStore, uid, generateTripCode, calcVehicleStock, calcCustomersDebtReport, appendAudit, getEffectivePrice, optimizeRouteSequence } from './services/database.js';
 import {
   isCloudSyncEnabled, pushStateToCloud, pullStateFromCloud,
   parseZaloOrdersWithGemini, parseWarehouseLoadWithGemini,
@@ -1068,8 +1068,8 @@ const selectedTripFilter = isDriver
       }
     }
 
-    const custOrders = store.orders.filter(o => o.customerId === c.customerId && o.status !== 'cancelled');
-    const totalDebt = custOrders.reduce((s, o) => s + (o.debtAmount || 0), 0);
+    const custDebtRow = calcCustomersDebtReport(store).rows.find(r => r.customerId === c.customerId);
+    const totalDebt = custDebtRow ? custDebtRow.currentDebt : 0;
 
     const cachedPhoto = getCachedCustomerPhoto(c.customerId, c.photo);
     const photoImgId = `popup-img-${c.customerId}`;
@@ -1232,8 +1232,8 @@ window.getGPSForCustomer = () => {
   if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ GPS');
   navigator.geolocation.getCurrentPosition(pos => {
     const lat = Number(pos.coords.latitude.toFixed(6));
-    const lng = Number(pos.coords.longitude.toFixed(6));
     const latEl = document.getElementById('nc-lat');
+    const lng = Number(pos.coords.longitude.toFixed(6));
     const lngEl = document.getElementById('nc-lng');
     if (latEl) latEl.value = lat;
     if (lngEl) lngEl.value = lng;
@@ -3300,63 +3300,10 @@ window.confirmAssignOrdersToTrip = async () => {
 // 6. BÁO CÁO TỔNG HỢP CÔNG NỢ KHÁCH HÀNG & XUẤT EXCEL KẾ TOÁN
 // ==========================================
 function calcCustomerDebtSummary() {
-  const map = new Map();
-  store.customers.forEach(c => {
-    map.set(c.customerId, {
-      customerId: c.customerId,
-      displayName: c.displayName || c.name || '',
-      name: c.name || c.displayName || '',
-      phone: c.phone || '',
-      address: c.address || '',
-      orderCount: 0,
-      totalPurchased: 0,
-      totalPaid: 0,
-      currentDebt: 0,
-      lastOrderDate: ''
-    });
-  });
-
-  store.orders.forEach(o => {
-    if (!o || o.status !== 'delivered') return;
-    let rec = map.get(o.customerId);
-    if (!rec) {
-      rec = {
-        customerId: o.customerId,
-        displayName: 'Khách lẻ',
-        name: 'Khách lẻ',
-        phone: '',
-        address: '',
-        orderCount: 0,
-        totalPurchased: 0,
-        totalPaid: 0,
-        currentDebt: 0,
-        lastOrderDate: ''
-      };
-      map.set(o.customerId, rec);
-    }
-    rec.orderCount += 1;
-    rec.totalPurchased += Number(o.deliveredTotal || 0);
-    rec.totalPaid += Number(o.cashPaid || 0) + Number(o.transferPaid || 0);
-    rec.currentDebt += Number(o.debtAmount || 0);
-    const dStr = (o.createdAt || '').slice(0, 10);
-    if (dStr > rec.lastOrderDate) rec.lastOrderDate = dStr;
-  });
-
-  const rows = Array.from(map.values())
-    .filter(r => r.orderCount > 0 || r.currentDebt > 0)
-    .sort((a, b) => b.currentDebt - a.currentDebt || b.totalPurchased - a.totalPurchased);
-
-  const totalAllDebt = rows.reduce((s, r) => s + r.currentDebt, 0);
-  const debtorCount = rows.filter(r => r.currentDebt > 0).length;
-  return { rows, totalAllDebt, debtorCount };
+  return calcCustomersDebtReport(store);
 }
 
-window.exportCustomerDebtExcel = () => {
-  const { rows } = calcCustomerDebtSummary();
-  if (!rows.length) return alert('Chưa có dữ liệu giao dịch khách hàng để xuất Excel!');
-
-  const wb = XLSX.utils.book_new();
-  const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
+const wsSummary = XLSX.utils.json_to_sheet(rows.map((r, idx) => ({
     'STT': idx + 1,
     'Mã KH': r.customerId,
     'Tên hiển thị': r.displayName,
@@ -3365,11 +3312,11 @@ window.exportCustomerDebtExcel = () => {
     'Địa chỉ': r.address,
     'Số đơn đã giao': r.orderCount,
     'Tổng tiền hàng đã mua (VND)': r.totalPurchased,
-    'Tổng đã thanh toán (TM+CK)': r.totalPaid,
+    'Đã trả trên đơn (TM+CK)': r.totalPaid,
+    'Đã trả nợ cũ': r.oldDebtCollectedTotal || 0,
     'Dư nợ còn lại (VND)': r.currentDebt,
     'Ngày giao gần nhất': r.lastOrderDate
   })));
-
   const debtOrders = store.orders
     .filter(o => o.status === 'delivered' && Number(o.debtAmount || 0) > 0)
     .map(o => {
