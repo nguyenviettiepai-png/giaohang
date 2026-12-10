@@ -153,12 +153,16 @@ export function calcVehicleStock(store, tripId, excludeOrderId = null) {
     .forEach(o => {
       (o.items || []).forEach(it => {
         const row = stockMap[it.productId];
-        if (row) row.delivered += Number(it.quantityDelivered) || 0;
+        if (!row) return;
+        // quantityDelivered trên đơn đã được trừ đi khi khách hoàn trả hàng
+        const netDeliveredQty = Math.max(0, Number(it.quantityDelivered) || 0);
+        row.delivered += netDeliveredQty;
       });
     });
 
   Object.values(stockMap).forEach(r => {
-    r.expectedOnTruck = r.loaded + r.restocked - r.delivered + r.customerReturned - r.warehouseReturned;
+    // Tồn trên xe = Xuất + Bổ sung - Thực giao ròng (đã trừ khách trả) - Đã trả về kho
+    r.expectedOnTruck = r.loaded + r.restocked - r.delivered - r.warehouseReturned;
   });
 
   return Object.values(stockMap);
